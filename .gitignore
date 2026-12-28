@@ -1,0 +1,12 @@
+build/
+simbuild/
+DerivedData/
+*.xcodeproj/
+*.ipa
+Payload/
+.DS_Store
+.build/
+shots/
+ipa/
+PLAN.md
+design/

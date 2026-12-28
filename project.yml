@@ -1,0 +1,36 @@
+name: Stub
+options:
+  bundleIdPrefix: com.stubwriteoffs
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Stub:
+    type: application
+    platform: iOS
+    sources: [Stub, StubCore]
+    info:
+      path: Stub/Info.plist
+      properties:
+        CFBundleDisplayName: Stub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: Ground
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIAppFonts: [PublicSans-Regular.ttf, PublicSans-Medium.ttf, PublicSans-SemiBold.ttf, PublicSans-Bold.ttf]
+        NSCameraUsageDescription: "Stub uses the camera to photograph receipts. Photos go to the folder you pick and nowhere else."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stubwriteoffs.app
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
