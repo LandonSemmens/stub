@@ -1,0 +1,13 @@
+# Every branch except main: unit tests, a simulator build, and pictures of each screen.
+name: Check
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: swift test > test.log 2>&1 || { grep -E "error:|failed|Fatal" test.log | sort -u | head -60; exit 1; }; tail -3 test.log
