@@ -4,10 +4,18 @@ on:
   push:
     branches-ignore: [main]
   workflow_dispatch:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  # The money and tax code is plain Swift, so it tests on Linux, where machines are free right away.
   tests:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    container: swift:6.2
     steps:
       - uses: actions/checkout@v4
       - name: Unit tests
-        run: swift test > test.log 2>&1 || { grep -E "error:|failed|Fatal" test.log | sort -u | head -60; exit 1; }; tail -3 test.log
+        shell: bash
+        run: |
+          swift test > test.log 2>&1 || { grep -E "error:|Fatal" test.log | grep -v '`- error' | sort -u | head -60; exit 1; }
+          tail -3 test.log
