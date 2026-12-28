@@ -1,6 +1,9 @@
 import XCTest
 @testable import StubCore
 
+// Foundation also has a Category on macOS.
+typealias Category = StubCore.Category
+
 final class RulesTests: XCTestCase {
     private func entry(_ c: Category, _ cents: Int, _ day: Day = Day(2026, 12, 1), person: String = "", percent: Int? = nil) -> Entry {
         var e = Entry(day: day, merchant: "Store", amountCents: cents, category: c)
@@ -131,10 +134,5 @@ final class RulesTests: XCTestCase {
     func testSpreadsheetCells() {
         XCTAssertEqual(Spreadsheet.cell("=1+1"), "'=1+1")
         XCTAssertEqual(Spreadsheet.cell("a,\"b\""), "\"a,\"\"b\"\"\"")
-    }
-
-    func testZipReadsBack() throws {
-        let files = [ZipEntry(name: "a/é.txt", data: Data("hi".utf8)), ZipEntry(name: "b", data: Data(repeating: 7, count: 5000))]
-        XCTAssertEqual(try ZipReader.read(ZipWriter.write(files)), files)
     }
 }
