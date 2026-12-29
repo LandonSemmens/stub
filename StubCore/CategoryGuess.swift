@@ -62,7 +62,7 @@ enum CategoryGuess {
             .max { $0.updatedAt < $1.updatedAt }
     }
 
-    private static func normal(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "’", with: "'").trimmed }
+    static func normal(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "’", with: "'").trimmed }
 
     /// Categories for the typing screen: what you use most, then sensible defaults.
     static func favorites(from entries: [Entry], limit: Int = 6) -> [Category] {

@@ -2,13 +2,13 @@ import Foundation
 
 enum FileNames {
     /// "2026/Receipts/2026-12-28 Office Depot 31.16.jpg", with " 2" added when that's taken.
-    static func receipt(for e: Entry, ext: String, taken: Set<String>) -> String {
+    static func receipt(for e: Entry, ext: String, taken: Set<String>, page: Int = 1) -> String {
         let bad = CharacterSet(charactersIn: "/\\:*?\"<>|#%").union(.controlCharacters).union(.newlines)
         var name = e.title.components(separatedBy: bad).joined(separator: " ")
             .replacing(pattern: #"\s{2,}"#, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         name = String(name.prefix(50))
         let folder = e.savingID == nil ? "Receipts" : "Other documents"
-        let base = "\(e.day.year)/\(folder)/\(e.day) \(name) \(Money.plain(e.amountCents))"
+        let base = "\(e.day.year)/\(folder)/\(e.day) \(name) \(Money.plain(e.paid))" + (page > 1 ? " page \(page)" : "")
         var path = "\(base).\(ext)"
         var n = 2
         while taken.contains(path) { path = "\(base) \(n).\(ext)"; n += 1 }
@@ -23,18 +23,18 @@ enum FileNames {
 
 enum Spreadsheet {
     static func csv(_ s: YearSummary) -> Data {
-        var rows = [["Date", "Paid to", "Category", "Schedule C line", "Amount", "Work percent", "Counts",
+        var rows = [["Date", "Paid to", "Category", "Schedule C line", "Receipt total", "Work amount", "Work percent", "Counts",
                      "Who", "Why or where", "Held back from commission", "Receipt"]]
         for e in s.entries {
             let percent = e.category.percentMode == .none ? "" : e.workPercent.map { "\($0)%" } ?? ""
-            rows.append([e.day.description, e.merchant, e.category.title, e.category.line, Money.plain(e.amountCents), percent,
+            rows.append([e.day.description, e.merchant, e.category.title, e.category.line, Money.plain(e.paid), Money.plain(e.amountCents), percent,
                          Money.plain(s.counts(e)), e.person, e.note, e.heldBack ? "Yes" : "",
-                         e.receipt.map { ($0 as NSString).lastPathComponent } ?? ""])
+                         e.files.map { ($0 as NSString).lastPathComponent }.joined(separator: "; ")])
         }
         if s.homeOfficeCents > 0 {
-            rows.append(["\(s.year)", "Home office", "Home office", "30", "", "", Money.plain(s.homeOfficeCents), "", "", "", ""])
+            rows.append(["\(s.year)", "Home office", "Home office", "30", "", "", "", Money.plain(s.homeOfficeCents), "", "", "", ""])
         }
-        rows.append(["", "Total", "", "", "", "", Money.plain(s.total), "", "", "", ""])
+        rows.append(["", "Total", "", "", "", "", "", Money.plain(s.total), "", "", "", ""])
         let text = rows.map { $0.map(cell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
         return Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8) // The mark makes Excel read it as UTF-8.
     }

@@ -22,7 +22,13 @@ struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
         self.init(p[0], p[1], p[2])
     }
 
-    static var today: Day { Day(.now) }
+    static var today: Day { pretend ?? Day(.now) }
+    /// Sample data and tests set this so "today" stays put.
+    nonisolated(unsafe) static var pretend: Day?
+
+    func adding(days n: Int) -> Day { Day(date.addingTimeInterval(Double(n) * 86_400)) }
+    /// Whole days from this day to a later one.
+    func days(to other: Day) -> Int { Int((other.date.timeIntervalSince(date) / 86_400).rounded()) }
 
     static func length(of month: Int, year: Int) -> Int {
         switch month {

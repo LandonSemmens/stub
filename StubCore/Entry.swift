@@ -15,6 +15,14 @@ struct Entry: Identifiable, Codable, Hashable {
     var billID: UUID?
     var savingID: String?
     var tripDays: Int?
+    /// The whole receipt, when only part of it was for work. `amountCents` is then the work part.
+    var paidCents: Int?
+    /// More photos of the same receipt.
+    var pages: [String] = []
+    /// The total was a guess, or couldn't be read.
+    var unsure = false
+    /// Looked like a double, and someone said it isn't.
+    var notDouble = false
     var createdAt = Date()
     var updatedAt = Date()
     var deletedAt: Date?
@@ -26,11 +34,14 @@ struct Entry: Identifiable, Codable, Hashable {
         self.category = category
     }
 
+    /// What left the bank account.
+    var paid: Int { paidCents ?? amountCents }
+    var files: [String] { [receipt].compactMap { $0 } + pages }
     var title: String { merchant.isEmpty ? category.title : merchant }
 
     private enum Keys: String, CodingKey {
         case id, day, merchant, amountCents, category, workPercent, person, note, receipt, heldBack
-        case billID, savingID, tripDays, createdAt, updatedAt, deletedAt
+        case billID, savingID, tripDays, paidCents, pages, unsure, notDouble, createdAt, updatedAt, deletedAt
     }
 
     // Written out by hand so a file from an older or newer version always opens.
@@ -49,6 +60,10 @@ struct Entry: Identifiable, Codable, Hashable {
         billID = try c.decodeIfPresent(UUID.self, forKey: .billID)
         savingID = try c.decodeIfPresent(String.self, forKey: .savingID)
         tripDays = try c.decodeIfPresent(Int.self, forKey: .tripDays)
+        paidCents = try c.decodeIfPresent(Int.self, forKey: .paidCents)
+        pages = try c.decodeIfPresent([String].self, forKey: .pages) ?? []
+        unsure = try c.decodeIfPresent(Bool.self, forKey: .unsure) ?? false
+        notDouble = try c.decodeIfPresent(Bool.self, forKey: .notDouble) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? .distantPast
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
         deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
@@ -69,6 +84,10 @@ struct Entry: Identifiable, Codable, Hashable {
         try c.encodeIfPresent(billID, forKey: .billID)
         try c.encodeIfPresent(savingID, forKey: .savingID)
         try c.encodeIfPresent(tripDays, forKey: .tripDays)
+        try c.encodeIfPresent(paidCents, forKey: .paidCents)
+        if !pages.isEmpty { try c.encode(pages, forKey: .pages) }
+        if unsure { try c.encode(true, forKey: .unsure) }
+        if notDouble { try c.encode(true, forKey: .notDouble) }
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(updatedAt, forKey: .updatedAt)
         try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
@@ -77,11 +96,12 @@ struct Entry: Identifiable, Codable, Hashable {
 
 /// What an entry still needs before it would hold up. Nil means nothing.
 enum Missing: Equatable {
-    case amount, category, percent, person, reason, trip, hotelReceipt, receipt
+    case amount, checkAmount, category, percent, person, reason, trip, hotelReceipt, receipt
 
     var text: String {
         switch self {
         case .amount: "Add the amount"
+        case .checkAmount: "Check the amount"
         case .category: "Pick a category"
         case .percent: "Set your work percent"
         case .person: "Add who it was for"
@@ -97,6 +117,7 @@ enum Missing: Equatable {
         if e.category == .unsorted { return .category }
         if e.category.isExcluded { return nil }
         if e.amountCents <= 0 { return .amount }
+        if e.unsure { return .checkAmount }
         if e.category.percentMode == .required, e.workPercent == nil { return .percent }
         if e.category.needsPerson, e.person.trimmed.isEmpty { return .person }
         if e.category == .clientMeals, e.note.trimmed.isEmpty { return .reason }

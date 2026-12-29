@@ -66,6 +66,15 @@ struct Library: Codable, Equatable {
     var bills: [Bill] = []
     var homeOffice: [String: HomeOffice] = [:]
     var hidden: [String: [String]] = [:]
+    /// Federal tax rate, used only for the rough "tax saved" guess.
+    var taxRate = 12
+    var warnsMissingBills = true
+    var warnsDoubles = true
+    var showsYearEnd = true
+    /// Year-end steps ticked off, by year.
+    var yearEndDone: [String: [String]] = [:]
+    /// Missing-bill notices and bank statement lines someone waved off.
+    var dismissed: Set<String> = []
     var updatedAt = Date.distantPast
 
     init() {}
@@ -80,6 +89,12 @@ struct Library: Codable, Equatable {
         bills = try c.decodeIfPresent([Bill].self, forKey: .bills) ?? []
         homeOffice = try c.decodeIfPresent([String: HomeOffice].self, forKey: .homeOffice) ?? [:]
         hidden = try c.decodeIfPresent([String: [String]].self, forKey: .hidden) ?? [:]
+        taxRate = try c.decodeIfPresent(Int.self, forKey: .taxRate) ?? 12
+        warnsMissingBills = try c.decodeIfPresent(Bool.self, forKey: .warnsMissingBills) ?? true
+        warnsDoubles = try c.decodeIfPresent(Bool.self, forKey: .warnsDoubles) ?? true
+        showsYearEnd = try c.decodeIfPresent(Bool.self, forKey: .showsYearEnd) ?? true
+        yearEndDone = try c.decodeIfPresent([String: [String]].self, forKey: .yearEndDone) ?? [:]
+        dismissed = try c.decodeIfPresent(Set<String>.self, forKey: .dismissed) ?? []
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
     }
 }

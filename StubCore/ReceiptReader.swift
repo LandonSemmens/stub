@@ -10,6 +10,8 @@ struct ReadText {
 struct ReceiptFacts: Equatable {
     var merchant = ""
     var totalCents: Int?
+    /// False when no line said "total", so the amount is a guess or missing.
+    var sureTotal = true
     var day: Day?
     var guess: Category?
 }
@@ -21,7 +23,7 @@ enum ReceiptReader {
         let rows = rows(pieces)
         var f = ReceiptFacts()
         f.merchant = merchant(rows)
-        f.totalCents = total(rows)
+        (f.totalCents, f.sureTotal) = total(rows)
         f.day = day(rows, today: today)
         f.guess = CategoryGuess.guess(merchant: f.merchant, text: rows.map(\.text).joined(separator: "\n"))
         return f
@@ -52,7 +54,7 @@ enum ReceiptReader {
             .compactMap { Money.parse($0[0]) }
     }
 
-    static func total(_ rows: [Row]) -> Int? {
+    static func total(_ rows: [Row]) -> (cents: Int?, sure: Bool) {
         let strong = ["grand total", "total due", "amount due", "balance due", "total paid", "amount paid",
                       "order total", "total charge", "total amount", "invoice total"]
         let notTotal = ["sub", "tax", "saving", "saved", "item", "discount", "point", "qty", "before", "tip"]
@@ -68,10 +70,11 @@ enum ReceiptReader {
             return found.filter { $0 > 0 }.max()
         }
 
-        if let t = best({ s in strong.contains { s.contains($0) } }) { return t }
-        if let t = best({ s in s.contains("total") && !notTotal.contains { s.contains($0) } }) { return t }
-        return rows.filter { r in !never.contains { r.text.lowercased().contains($0) } }
+        if let t = best({ s in strong.contains { s.contains($0) } }) { return (t, true) }
+        if let t = best({ s in s.contains("total") && !notTotal.contains { s.contains($0) } }) { return (t, true) }
+        let largest = rows.filter { r in !never.contains { r.text.lowercased().contains($0) } }
             .flatMap { amounts($0.text) }.filter { $0 > 0 }.max()
+        return (largest, false)
     }
 
     // MARK: Date
