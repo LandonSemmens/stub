@@ -123,7 +123,7 @@ struct SampleCamera: View {
                 }
                 .position(x: g.size.width / 2, y: g.size.height / 2)
         }
-        .clipped().ignoresSafeArea(edges: .top)
+        .clipped().ignoresSafeArea()
         .task { if let cg = photo.cgImage { corners = Scanner.findCorners(cg) ?? [] } }
     }
 }

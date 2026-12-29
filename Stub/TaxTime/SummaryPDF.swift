@@ -89,8 +89,8 @@ enum SummaryPDF {
 
             newPage()
             heading("Every entry")
-            table([Column(title: "Date", width: 58), Column(title: "Paid to", width: 104), Column(title: "Category", width: 92),
-                   Column(title: "Who, why or where", width: 124), Column(title: "Receipt", width: 42),
+            table([Column(title: "Date", width: 66), Column(title: "Paid to", width: 104), Column(title: "Category", width: 92),
+                   Column(title: "Who, why or where", width: 116), Column(title: "Receipt", width: 42),
                    Column(title: "Paid", width: 56, right: true), Column(title: "Counts", width: 56, right: true)],
                   s.entries.map { e in
                       [e.day.description, e.merchant, e.category.title + (e.category.percentMode != .none ? e.workPercent.map { ", \($0)% work" } ?? "" : ""),

@@ -156,6 +156,7 @@ struct MoneyRow: View {
                 Text(title).foregroundStyle(Theme.ink).lineLimit(2)
                 if !detail.isEmpty { Text(detail).font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute) }
             }
+            .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Money.text(cents)).font(.figure(.subheadline)).monospacedDigit().foregroundStyle(Theme.ink)

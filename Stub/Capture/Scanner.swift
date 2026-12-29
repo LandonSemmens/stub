@@ -1,3 +1,4 @@
+import CoreML
 import CoreImage
 import PDFKit
 import UIKit
@@ -64,9 +65,32 @@ enum Scanner {
 
     private static func corners(in image: CIImage) -> [CGPoint]? {
         let request = VNDetectDocumentSegmentationRequest()
-        try? VNImageRequestHandler(ciImage: image).perform([request])
-        guard let r = request.results?.first, r.confidence > 0.7,
-              r.boundingBox.width * r.boundingBox.height > 0.08 else { return nil }
+        #if targetEnvironment(simulator)
+        if let cpu = (try? request.supportedComputeStageDevices)?[.main]?.first(where: { if case .cpu = $0 { true } else { false } }) {
+            request.setComputeDevice(cpu, for: .main)
+        }
+        #endif
+        var found: VNRectangleObservation?
+        do {
+            try VNImageRequestHandler(ciImage: image).perform([request])
+            found = request.results?.first
+            #if DEBUG
+            NSLog("Stub edges: document finder, confidence \(found?.confidence ?? 0)")
+            #endif
+        } catch {
+            // The document finder needs hardware some devices don't have. This one only looks for four straight edges.
+            let plain = VNDetectRectanglesRequest()
+            plain.minimumAspectRatio = 0.15
+            plain.minimumSize = 0.25
+            plain.quadratureTolerance = 20
+            plain.minimumConfidence = 0.8
+            try? VNImageRequestHandler(ciImage: image).perform([plain])
+            found = plain.results?.first
+            #if DEBUG
+            NSLog("Stub edges: four edge finder, confidence \(found?.confidence ?? 0), because \(error.localizedDescription)")
+            #endif
+        }
+        guard let r = found, r.confidence > 0.7, r.boundingBox.width * r.boundingBox.height > 0.08 else { return nil }
         return [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft]
     }
 

@@ -63,7 +63,7 @@ struct CaptureView: View {
     @ViewBuilder private var liveCamera: some View {
         switch camera.access {
         case .allowed:
-            CameraPreview(worker: camera.worker).ignoresSafeArea(edges: .top).accessibilityLabel("Camera")
+            CameraPreview(worker: camera.worker).ignoresSafeArea().accessibilityLabel("Camera")
         case .denied:
             noCamera("Camera is off for Stub", "Turn it on in the Settings app, or use Type it and Photos below.", settings: true)
         case .missing:

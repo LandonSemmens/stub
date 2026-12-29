@@ -136,6 +136,7 @@ enum ReceiptReader {
         t = t.replacing(pattern: #"\s{2,}"#, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " *-_.:|~"))
         if t == t.uppercased() {
             t = t.split(separator: " ").map { w -> String in
+                if ["USPS", "UPS", "CVS", "IRS", "NAIFA", "IHOP", "ATT"].contains(w) { return String(w) }
                 let vowels = w.contains { "AEIOUY".contains($0) }
                 return w.count <= 3 && (!vowels || w.contains("&")) ? String(w) : w.prefix(1) + w.dropFirst().lowercased()
             }.joined(separator: " ")

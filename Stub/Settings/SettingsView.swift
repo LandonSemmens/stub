@@ -36,6 +36,7 @@ struct SettingsView: View {
             }
             .settingsPage("Settings")
             .toolbarVisibility(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 1).background(Theme.ground) }
             #if DEBUG
             .task { if Samples.name == "settings2" { try? await Task.sleep(for: .seconds(1)); page.scrollTo("more", anchor: .bottom) } }
             #endif
@@ -45,9 +46,9 @@ struct SettingsView: View {
 
     private var you: some View {
         Section {
-            Picker("How you’re paid", selection: library(\.payType)) { ForEach(PayType.allCases) { Text($0.title).tag($0) } }
+            Picker("How you’re paid", selection: library(\.payType)) { ForEach(PayType.allCases) { Text($0.title).tag($0) } }.tint(Theme.mute)
             if store.library.payType.usesScheduleC {
-                Picker("Tax rate for estimates", selection: library(\.taxRate)) { ForEach(TaxGuess.rates, id: \.self) { Text("\($0)%").tag($0) } }
+                Picker("Tax rate for estimates", selection: library(\.taxRate)) { ForEach(TaxGuess.rates, id: \.self) { Text("\($0)%").tag($0) } }.tint(Theme.mute)
             }
             NavigationLink { PercentsView() } label: { value("Usual work percents", store.library.percents["phoneInternet"].map { "Phone \($0)%" } ?? "") }
         } header: { Heading("You") } footer: {
@@ -66,6 +67,7 @@ struct SettingsView: View {
                 Text("Color").tag(false)
                 Text("Black and white").tag(true)
             }
+            .tint(Theme.mute)
         } header: { Heading("Capture") }
         .panelRow()
     }
@@ -158,6 +160,7 @@ private struct PercentsView: View {
                         Text(c.percentMode == .required ? "Ask me" : "All of it").tag(Int?.none)
                         ForEach(choices(c), id: \.self) { Text("\($0)%").tag(Int?.some($0)) }
                     }
+                    .tint(Theme.mute)
                 }
             } footer: { Text("Filled in for you on new entries. Entries you already logged stay as they are.") }
             .panelRow()

@@ -82,6 +82,7 @@ jobs:
             echo "$1 took $i looks, $n bytes"
           }
           for s in ${{ matrix.screens }}; do shot $s; done
+          xcrun simctl spawn "$UDID" log show --last 15m --predicate 'eventMessage CONTAINS "Stub edges"' --style compact 2>/dev/null | grep "Stub edges" | sed 's/.*Stub edges/Stub edges/' | sort | uniq -c || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i stub || echo "No crashes"
       - uses: actions/upload-artifact@v4
         if: always()
