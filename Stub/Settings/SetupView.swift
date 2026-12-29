@@ -20,6 +20,13 @@ struct SetupView: View {
                     Heading("Where should receipts go?")
                     Text("Pick iCloud Drive, or a folder in it. Stub makes its own folder there, and you can open it in the Files app.")
                         .font(.figure(.subheadline, .regular)).foregroundStyle(Theme.mute)
+                    if LiveContainer.pickerNeedsFix {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.amber).accessibilityHidden(true)
+                            Text(LiveContainer.howToFix).font(.figure(.footnote, .regular)).foregroundStyle(Theme.ink)
+                        }
+                        .padding(.vertical, 14).panel()
+                    }
                 }
             }
             .padding(20).padding(.top, 24)

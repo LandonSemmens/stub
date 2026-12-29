@@ -31,13 +31,15 @@ enum Samples {
         case "yearend": NavigationStack { YearEndView(year: 2026) }
         case "bank": NavigationStack { BankCheckView() }
         case "share": NavigationStack { ShareSetupView() }
+        case "picker": FolderBrowser { _ in }.ignoresSafeArea()
+        case "pickerlc": Samples.asInLiveContainer()
         case "crop": CropView { paper(diner, turned: false).cgImage } done: { _ in }
         case "scan": ScanCheck()
         case "pdf", "pdf2": PDFCheck(page: name == "pdf" ? 0 : 1, store: store)
         default: EmptyView()
         }
     }
-    static var isAlone: Bool { ["setup", "settings", "home", "category", "saving", "entry", "unsorted", "scan", "pdf", "pdf2", "settings2", "yearend", "bank", "share", "crop"].contains(name) }
+    static var isAlone: Bool { ["setup", "settings", "home", "category", "saving", "entry", "unsorted", "scan", "pdf", "pdf2", "settings2", "yearend", "bank", "share", "crop", "picker", "pickerlc"].contains(name) }
 
     @MainActor static func store() -> Store {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("samples")
@@ -129,6 +131,17 @@ struct SampleCamera: View {
 }
 
 extension Samples {
+    /// Puts Apple's original where LiveContainer keeps it, so the picker is made the way it is there.
+    @MainActor static func asInLiveContainer() -> some View {
+        let type: AnyClass = UIDocumentPickerViewController.self
+        if let m = class_getInstanceMethod(type, NSSelectorFromString("initForOpeningContentTypes:asCopy:")) {
+            class_addMethod(type, LiveContainer.original, method_getImplementation(m), method_getTypeEncoding(m))
+        }
+        return Group {
+            if LiveContainer.plainFolderPicker() == nil { Text("The LiveContainer picker wasn’t made") } else { FolderBrowser { _ in }.ignoresSafeArea() }
+        }
+    }
+
     typealias Paper = (name: String, lines: [(String, String)], total: String)
     static let depot: Paper = ("OFFICE DEPOT", [("Store 2214", ""), ("12/21/2026", "4:12 PM"), ("", ""), ("Copy paper", "24.99"), ("Folders", "3.79"), ("Subtotal", "28.78"), ("Sales tax", "2.38")], "$31.16")
     static let diner: Paper = ("MAGNOLIA DINER", [("12/28/2026", "12:14 PM"), ("", ""), ("2 Lunch plate", "27.90"), ("2 Iced tea", "6.50"), ("Tax", "3.44"), ("Tip", "6.96")], "$44.80")

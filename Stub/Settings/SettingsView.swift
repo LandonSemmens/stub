@@ -93,7 +93,7 @@ struct SettingsView: View {
                 NavigationLink { ShareSetupView() } label: { Text("Set up the share button").foregroundStyle(Theme.blue) }
             }
         } header: { Heading("Your files") } footer: {
-            Text("Open the folder any time in the Files app. On a new iPhone, pick the same folder to bring everything back.")
+            Text(store.folderName.isEmpty && LiveContainer.pickerNeedsFix ? LiveContainer.howToFix : "Open the folder any time in the Files app. On a new iPhone, pick the same folder to bring everything back.")
         }
         .panelRow()
     }

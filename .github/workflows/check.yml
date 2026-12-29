@@ -34,7 +34,7 @@ jobs:
             screens: scan crop settings settings2 bank entry unsorted category
           - set: rest
             size: large
-            screens: yearend share home saving pdf pdf2
+            screens: picker pickerlc yearend share home saving pdf pdf2
           - set: big
             size: accessibility-large
             screens: review log type settings claims
