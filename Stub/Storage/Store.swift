@@ -110,7 +110,8 @@ final class Store {
         save(months: [entries[i].day.monthKey])
     }
 
-    func attach(_ scan: Scan, to id: UUID) {
+    /// `isCrop` means it's the same picture cut differently, so the uncropped one still belongs to it.
+    func attach(_ scan: Scan, to id: UUID, isCrop: Bool = false) {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
         var e = entries[i]
         let old = e.receipt
@@ -125,6 +126,7 @@ final class Store {
         e.updatedAt = .now
         entries[i] = e
         if let old, old != path { discard(old) }
+        if !isCrop { try? FileManager.default.removeItem(at: Self.originals.appendingPathComponent("\(id).jpg")) }
         keepOriginal(scan, for: id)
         save(months: [e.day.monthKey], receipts: [path])
     }

@@ -99,7 +99,7 @@ struct ReviewView: View {
         .safeAreaInset(edge: .top, spacing: 0) { if style == .fresh { Color.clear.frame(height: 1).background(Theme.ground) } }
         .fullScreenCover(isPresented: $cropping) {
             CropView { await store.croppable(store.entry(id) ?? entry) } done: { scan in
-                store.attach(scan, to: id)
+                store.attach(scan, to: id, isCrop: true)
                 draft = store.entry(id)
             }
         }

@@ -34,7 +34,7 @@ struct CaptureView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .task(id: running) {
             guard running else { return camera.stop() }
-            camera.worker.onSteady = { Task { await shoot() } }
+            camera.worker.onSteady = { Task { await shoot(byItself: true) } }
             await camera.start()
         }
         .onChange(of: picked) { _, item in
@@ -131,7 +131,7 @@ struct CaptureView: View {
         }
     }
 
-    private func shoot() async {
+    private func shoot(byItself: Bool = false) async {
         guard !reading, reviewing == nil else { return }
         reading = true
         defer { reading = false }
@@ -139,7 +139,13 @@ struct CaptureView: View {
             store.toast = Toast(text: "The photo didn’t come out. Try again.")
             return
         }
-        finish(await Task.detached { Scanner.scan(photo: photo) }.value)
+        let scan = await Task.detached { Scanner.scan(photo: photo) }.value
+        // Nobody tapped, so only keep it when it reads like a receipt.
+        if byItself, scan?.facts.totalCents == nil {
+            store.toast = Toast(text: "No total found. Move closer, or tap the button to save it anyway.")
+            return
+        }
+        finish(scan)
     }
 
     private func use(_ item: PhotosPickerItem) async {

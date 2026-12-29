@@ -112,7 +112,9 @@ final class CameraWorker: NSObject, @unchecked Sendable {
     }
 
     func takePhoto() async -> Data? {
-        await withCheckedContinuation { done in
+        // However it was taken, the same paper shouldn't be taken again by itself.
+        frames.async { [self] in armed = false; still = 0; empty = 0 }
+        return await withCheckedContinuation { done in
             queue.async { [self] in
                 guard session.isRunning, waiting == nil else { return done.resume(returning: nil) }
                 waiting = done

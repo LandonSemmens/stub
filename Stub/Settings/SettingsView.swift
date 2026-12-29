@@ -9,7 +9,7 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @AppStorage("open.camera") private var opensOnCamera = true
-    @AppStorage(Camera.autoKey) private var shootsItself = true
+    @AppStorage(CameraWorker.autoKey) private var shootsItself = true
     @AppStorage(Scanner.blackAndWhiteKey) private var blackAndWhite = false
     @State private var picking = false
     @State private var saving = false
