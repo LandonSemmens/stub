@@ -48,7 +48,7 @@ struct LogView: View {
             .searchable(text: $search, prompt: "Store, person or amount")
             .navigationTitle("Log")
             .navigationDestination(for: Entry.self) { ReviewView(id: $0.id, style: .later) }
-            .toolbar { SettingsButton() }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
         }
     }
 

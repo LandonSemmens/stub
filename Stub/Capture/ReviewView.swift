@@ -15,6 +15,7 @@ struct ReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Entry?
     @State private var typedAmount = ""
+    @State private var editingAmount = false
     @State private var choosing = false
     @State private var preview: URL?
     @State private var gone = false
@@ -63,6 +64,9 @@ struct ReviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: focus) { old, now in
+            if now == .amount { editingAmount = true } else if old == .amount { editingAmount = false }
+        }
         .safeAreaInset(edge: .bottom) {
             if style == .fresh, focus == nil {
                 Button(close == nil ? "Next receipt" : "Done", systemImage: close == nil ? "camera" : "checkmark") { leave() }
@@ -98,7 +102,7 @@ struct ReviewView: View {
     // MARK: Amount
 
     @ViewBuilder private func amount(_ e: Binding<Entry>, counts: Int) -> some View {
-        if focus == .amount || e.wrappedValue.amountCents == 0 {
+        if editingAmount || e.wrappedValue.amountCents == 0 {
             HStack(spacing: 0) {
                 Text("$").foregroundStyle(Theme.mute)
                 TextField("0.00", text: $typedAmount)
@@ -107,12 +111,13 @@ struct ReviewView: View {
                         if let c = Money.parse(t) { e.wrappedValue.amountCents = c; e.wrappedValue.tripDays = nil }
                     }
                     .accessibilityLabel("Amount")
+                    .task { if editingAmount { focus = .amount } }
             }
             .font(.amount).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.4)
         } else {
             Button {
                 typedAmount = Money.plain(e.wrappedValue.amountCents)
-                focus = .amount
+                editingAmount = true
             } label: { AmountFigure(cents: e.wrappedValue.amountCents, counts: counts) }
                 .buttonStyle(Pressed())
                 .accessibilityHint("Changes the amount")

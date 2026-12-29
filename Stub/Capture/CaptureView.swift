@@ -52,8 +52,8 @@ struct CaptureView: View {
             picked = nil
             Task { await use(item) }
         }
-        .fullScreenCover(item: $reviewing) { e in NavigationStack { ReviewView(id: e.id) } }
-        .fullScreenCover(isPresented: $typing) { TypeView() }
+        .fullScreenCover(item: $reviewing) { e in NavigationStack { ReviewView(id: e.id) }.messages() }
+        .fullScreenCover(isPresented: $typing) { TypeView().messages() }
         #if DEBUG
         .onAppear {
             if Samples.name == "review", let e = store.live.last(where: { $0.category == .clientMeals }) { reviewing = e }

@@ -140,7 +140,7 @@ private struct FinderDetail: View {
         .navigationTitle(finder.title)
         .toolbarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $adding, onDismiss: { if finder.isClaimed(store.summary(year)) { dismiss() } }) {
-            TypeView(preset: preset, title: finder.title)
+            TypeView(preset: preset, title: finder.title).messages()
         }
     }
 }
@@ -202,7 +202,7 @@ struct SavingDetail: View {
         .slateList()
         .navigationTitle(saving.title)
         .toolbarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $adding) { TypeView(preset: preset, title: saving.title) }
+        .fullScreenCover(isPresented: $adding) { TypeView(preset: preset, title: saving.title).messages() }
     }
 
     private func rule(_ who: String, _ text: String) -> some View {

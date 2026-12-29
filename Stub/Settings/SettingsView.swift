@@ -1,12 +1,10 @@
 import SwiftUI
 
-struct SettingsButton: ToolbarContent {
+struct SettingsButton: View {
     @State private var showing = false
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("Settings", systemImage: "gearshape") { showing = true }
-                .sheet(isPresented: $showing) { NavigationStack { SettingsView() } }
-        }
+    var body: some View {
+        Button("Settings", systemImage: "gearshape") { showing = true }
+            .sheet(isPresented: $showing) { NavigationStack { SettingsView() }.messages() }
     }
 }
 
@@ -34,7 +32,7 @@ struct SettingsView: View {
             } header: { Heading("Where receipts go") } footer: {
                 Text("Open it any time in the Files app. Put emailed receipts in its Inbox folder and Stub files them the next time it opens. On a new iPhone, pick the same folder to bring everything back.")
             }
-            .panelRow().folderPicker($picking)
+            .panelRow()
             if !bills.isEmpty {
                 Section {
                     ForEach(bills) { b in
@@ -69,6 +67,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
+        .folderPicker($picking)
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

@@ -192,7 +192,7 @@ final class Store {
     /// Remembers the folder, brings back anything already in it, then copies the rest up.
     /// Returns how many entries came back.
     func connect(_ url: URL) async throws -> Int {
-        let found = try await Task.detached {
+        let found = try await Task.detached { () throws -> FolderContents in
             try CloudFolder.remember(url)
             do { return try FolderContents.load() } catch {
                 CloudFolder.forget()
@@ -202,7 +202,7 @@ final class Store {
         folderName = CloudFolder.displayName
         let before = Set(entries.map(\.id))
         entries = Merge.entries(entries, found.entries)
-        if let lib = found.library, lib.updatedAt > library.updatedAt { library = lib }
+        if let lib = found.library, lib.updatedAt > library.updatedAt || library.isFresh { library = lib }
         write((try? JSON.encode(library)) ?? Data(), to: FileNames.settings)
         let months = Set(entries.map(\.day.monthKey))
         for m in months { writeMonth(m) }

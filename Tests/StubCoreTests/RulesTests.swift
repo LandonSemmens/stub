@@ -135,4 +135,12 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(Spreadsheet.cell("=1+1"), "'=1+1")
         XCTAssertEqual(Spreadsheet.cell("a,\"b\""), "\"a,\"\"b\"\"\"")
     }
+
+    func testOnlyAnUntouchedLibraryIsReplacedOnRestore() {
+        var l = Library()
+        l.payType = .statutory
+        XCTAssertTrue(l.isFresh)
+        l.percents["phoneInternet"] = 70
+        XCTAssertFalse(l.isFresh)
+    }
 }

@@ -41,7 +41,6 @@ struct RootView: View {
     @State private var screen: Screen = UserDefaults.standard.object(forKey: "open.camera") as? Bool ?? true ? .capture : .log
 
     var body: some View {
-        @Bindable var store = store
         Group {
             #if DEBUG
             if Samples.isAlone { Samples.alone(store) } else if setupDone || Samples.requested { tabs } else { SetupView { setupDone = true } }
@@ -49,9 +48,7 @@ struct RootView: View {
             if setupDone { tabs } else { SetupView { setupDone = true } }
             #endif
         }
-        .alert("Something needs a look", isPresented: Binding { store.problem != nil } set: { if !$0 { store.problem = nil } }) {
-            Button("OK") {}
-        } message: { Text(store.problem ?? "") }
+        .messages()
         .onChange(of: phase, initial: true) { _, now in
             #if DEBUG
             if Samples.requested { return }
@@ -69,7 +66,6 @@ struct RootView: View {
             Tab("Write-offs", systemImage: "checklist", value: Screen.claims) { ClaimsView() }
             Tab("Tax time", systemImage: "folder", value: Screen.taxTime) { TaxTimeView() }
         }
-        .toastOverlay()
         #if DEBUG
         .onAppear { if let s = Samples.tab { screen = s } }
         #endif
@@ -87,8 +83,8 @@ struct RootView: View {
     }
 }
 
-/// Short notes at the bottom, with Undo when there is something to undo.
-private struct ToastOverlay: ViewModifier {
+/// Problems as an alert, and short notes at the bottom with Undo when there is something to undo.
+private struct Messages: ViewModifier {
     @Environment(Store.self) private var store
 
     func body(content: Content) -> some View {
@@ -114,9 +110,13 @@ private struct ToastOverlay: ViewModifier {
             }
         }
         .animation(.easeOut(duration: 0.2), value: store.toast?.id)
+        .alert("Something needs a look", isPresented: Binding { store.problem != nil } set: { if !$0 { store.problem = nil } }) {
+            Button("OK") {}
+        } message: { Text(store.problem ?? "") }
     }
 }
 
 extension View {
-    func toastOverlay() -> some View { modifier(ToastOverlay()) }
+    /// Sheets and covers need their own, because the ones underneath can't show over them.
+    func messages() -> some View { modifier(Messages()) }
 }

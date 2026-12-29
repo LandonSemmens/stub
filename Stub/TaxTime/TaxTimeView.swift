@@ -57,7 +57,7 @@ struct TaxTimeView: View {
             .navigationTitle("Tax time")
             .toolbar {
                 if store.years.count > 1 { ToolbarItem(placement: .topBarTrailing) { YearMenu(year: $year) } }
-                SettingsButton()
+                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
             }
             .sheet(item: $sending) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
         }
@@ -94,17 +94,22 @@ struct TaxTimeView: View {
         let base = fm.temporaryDirectory.appendingPathComponent("send")
         try? fm.removeItem(at: base)
         let folder = base.appendingPathComponent("Taxes \(year)")
-        try fm.createDirectory(at: folder.appendingPathComponent("Receipts"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try pdf.write(to: folder.appendingPathComponent("Tax summary \(year).pdf"))
         try sheet.write(to: folder.appendingPathComponent("Write-offs \(year).csv"))
-        for r in receipts { try fm.copyItem(at: r, to: folder.appendingPathComponent("Receipts/\(r.lastPathComponent)")) }
+        for r in receipts { // Keeps "Receipts" and "Other documents" apart.
+            let kind = folder.appendingPathComponent(r.deletingLastPathComponent().lastPathComponent)
+            try fm.createDirectory(at: kind, withIntermediateDirectories: true)
+            try fm.copyItem(at: r, to: kind.appendingPathComponent(r.lastPathComponent))
+        }
         let out = base.appendingPathComponent("Taxes \(year).zip")
         var coordination: NSError?
         var failure: Error?
         NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordination) { zip in
             do { try fm.copyItem(at: zip, to: out) } catch { failure = error }
         }
-        if let e = coordination ?? failure { throw e }
+        if let coordination { throw coordination }
+        if let failure { throw failure }
         return out
     }
 }

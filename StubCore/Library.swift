@@ -70,6 +70,9 @@ struct Library: Codable, Equatable {
 
     init() {}
 
+    /// Nothing here but the answer from setup, so a restored copy should win.
+    var isFresh: Bool { percents.isEmpty && bills.isEmpty && homeOffice.isEmpty && hidden.isEmpty }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         payType = try c.decodeIfPresent(PayType.self, forKey: .payType) ?? .contractor
