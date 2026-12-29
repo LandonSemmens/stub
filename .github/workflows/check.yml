@@ -22,6 +22,19 @@ jobs:
   # Intel Macs are a separate, usually shorter, line than the Apple chip ones.
   screens:
     runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: main
+            size: large
+            screens: setup capture review type log claims taxtime
+          - set: more
+            size: large
+            screens: category saving entry unsorted home settings
+          - set: big
+            size: accessibility-large
+            screens: review log type taxtime entry
     steps:
       - uses: actions/checkout@v4
       - name: Generate project
@@ -53,18 +66,22 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/Stub.app
           mkdir -p shots
+          xcrun simctl ui "$UDID" content_size ${{ matrix.size }}
+          # The blank launch screen is a small file. Wait for something bigger, then until it stops changing.
           shot() {
-            xcrun simctl launch --terminate-running-process "$UDID" com.stubwriteoffs.app -screen $1
-            sleep ${3:-6}
-            xcrun simctl io "$UDID" screenshot "shots/${2:-$1}.png"
+            f="shots/${{ matrix.set }}-$1.png"; last=0
+            xcrun simctl launch --terminate-running-process "$UDID" com.stubwriteoffs.app -screen $1 > /dev/null
+            for i in $(seq 1 20); do
+              sleep 3; xcrun simctl io "$UDID" screenshot "$f" > /dev/null 2>&1
+              n=$(stat -f %z "$f"); d=$((n-last)); last=$n
+              if [ $n -gt 100000 ] && [ ${d#-} -lt 1500 ] && [ $i -gt 3 ]; then break; fi
+            done
+            echo "$1 took $i looks, $n bytes"
           }
-          shot setup setup 25
-          for s in capture review type log claims taxtime category saving entry unsorted home settings; do shot $s; done
-          xcrun simctl ui "$UDID" content_size accessibility-large
-          for s in review log claims type setup; do shot $s big-$s; done
+          for s in ${{ matrix.screens }}; do shot $s; done
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i stub || echo "No crashes"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.set }}
           path: shots

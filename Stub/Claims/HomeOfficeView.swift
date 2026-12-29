@@ -25,17 +25,17 @@ struct HomeOfficeView: View {
                     Text("Only counts for space you use just for this work, regularly, and do most of your admin work in. It can’t be more than your profit.")
                         .font(.footnote).foregroundStyle(Theme.mute)
                 }
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 12, trailing: 20))
             }
             Section {
-                number("Work space, square feet", $feet)
+                number("Work space, sq ft", $feet)
                 Stepper("Months used in \(String(year)): \(months)", value: $months, in: 1...12)
                 LabeledContent("Simple way", value: Money.text(simple))
             } footer: { Text("$5 a square foot, up to 300. No bills to save.") }
             .listRowBackground(Theme.panel)
             Section {
-                number("Whole home, square feet", $homeFeet)
-                number("Rent and utilities, per month", $cost, decimal: true)
+                number("Whole home, sq ft", $homeFeet)
+                number("Home costs a month", $cost, decimal: true)
                 LabeledContent("Share of real costs", value: Money.text(actual))
             } header: { Heading("Try the other way") } footer: {
                 Text("Add rent or mortgage interest, power, water, and home or renters insurance. Keep those bills. If you own your home, a preparer can add depreciation. Stub uses whichever way is bigger.")
@@ -52,7 +52,8 @@ struct HomeOfficeView: View {
     }
 
     private func number(_ title: String, _ text: Binding<String>, decimal: Bool = false) -> some View {
-        LabeledContent(title) {
+        HStack(spacing: 12) {
+            Text(title).layoutPriority(1).accessibilityHidden(true)
             TextField("0", text: text).keyboardType(decimal ? .decimalPad : .numberPad).multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
         }

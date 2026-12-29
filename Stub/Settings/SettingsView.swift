@@ -28,7 +28,7 @@ struct SettingsView: View {
             .panelRow()
             Section {
                 LabeledContent("Folder", value: store.folderName.isEmpty ? "None" : store.folderName)
-                Button(store.folderName.isEmpty ? "Pick a folder" : "Change the folder") { picking = true }
+                Button(store.folderName.isEmpty ? "Pick a folder" : "Change the folder") { picking = true }.foregroundStyle(Theme.blue)
             } header: { Heading("Where receipts go") } footer: {
                 Text("Open it any time in the Files app. Put emailed receipts in its Inbox folder and Stub files them the next time it opens. On a new iPhone, pick the same folder to bring everything back.")
             }
@@ -55,7 +55,7 @@ struct SettingsView: View {
                 .panelRow()
             }
             if !store.library.hidden.isEmpty {
-                Section { Button("Show hidden write-offs again") { store.change { $0.hidden = [:] } } }.panelRow()
+                Section { Button("Show hidden write-offs again") { store.change { $0.hidden = [:] } }.foregroundStyle(Theme.blue) }.panelRow()
             }
             Section {
                 source("2026 Schedule C instructions", "https://www.irs.gov/instructions/i1040sc")
@@ -78,6 +78,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private func source(_ title: String, _ url: String) -> some View {
-        if let u = URL(string: url) { Link(title, destination: u) }
+        if let u = URL(string: url) { Link(title, destination: u).foregroundStyle(Theme.blue) }
     }
 }

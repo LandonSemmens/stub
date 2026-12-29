@@ -129,9 +129,9 @@ struct ReviewView: View {
             else if e.amountCents == 0 { "Add the amount." }
             else if e.category == .unsorted { "Pick a category." }
             else { "\(Money.text(counts)) counts." }
-        return (Text(lead).foregroundStyle(Theme.blue).fontWeight(.semibold)
-            + Text(e.category == .unsorted ? "" : " " + e.category.rule).foregroundStyle(Theme.mute))
-            .font(.subheadline)
+        let rule = e.category == .unsorted ? "" : e.category.rule
+        return Text("\(Text(lead).foregroundStyle(Theme.blue).fontWeight(.semibold)) \(rule)")
+            .foregroundStyle(Theme.mute).font(.subheadline)
     }
 
     // MARK: Category

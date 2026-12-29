@@ -28,7 +28,7 @@ struct LogView: View {
                             row(m.entry, MoneyRow(title: m.entry.title, detail: m.missing.text, cents: m.entry.amountCents, warn: true)).panelRow()
                         }
                         if missing.count > 3 {
-                            Button(showAll ? "Show fewer" : "Show all \(missing.count)") { showAll.toggle() }.panelRow()
+                            Button(showAll ? "Show fewer" : "Show all \(missing.count)") { showAll.toggle() }.foregroundStyle(Theme.blue).panelRow()
                         }
                     } header: { Heading("Needs a detail") }
                 }

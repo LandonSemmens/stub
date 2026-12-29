@@ -22,7 +22,7 @@ struct ClaimsView: View {
                             .slateRow()
                         }
                         if open.count > 4 {
-                            Button(showAll ? "Show fewer" : "Show \(open.count - 4) more") { showAll.toggle() }.slateRow()
+                            Button(showAll ? "Show fewer" : "Show \(open.count - 4) more") { showAll.toggle() }.foregroundStyle(Theme.blue).slateRow()
                         }
                     } header: { Heading("Not claimed yet") }
                 }
@@ -194,7 +194,7 @@ struct SavingDetail: View {
                     .font(.footnote).foregroundStyle(Theme.mute)
             }
             .listRowSeparator(.hidden).slateRow()
-            Button("Add an amount", systemImage: "plus") { adding = true }.frame(minHeight: 44).slateRow()
+            Button("Add an amount", systemImage: "plus") { adding = true }.foregroundStyle(Theme.blue).frame(minHeight: 44).slateRow()
             ForEach(records) { e in
                 NavigationLink(value: e) { MoneyRow(title: e.day.spoken, detail: e.receipt == nil ? "No paper yet" : "", cents: e.amountCents) }.slateRow()
             }
