@@ -1,6 +1,6 @@
 import Foundation
 
-struct Entry: Identifiable, Codable, Equatable {
+struct Entry: Identifiable, Codable, Hashable {
     var id = UUID()
     var day: Day
     var merchant = ""
