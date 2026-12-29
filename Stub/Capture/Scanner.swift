@@ -1,4 +1,3 @@
-import CoreML
 import CoreImage
 import PDFKit
 import UIKit
@@ -65,33 +64,31 @@ enum Scanner {
 
     private static func corners(in image: CIImage) -> [CGPoint]? {
         let request = VNDetectDocumentSegmentationRequest()
-        #if targetEnvironment(simulator)
-        if let cpu = (try? request.supportedComputeStageDevices)?[.main]?.first(where: { if case .cpu = $0 { true } else { false } }) {
-            request.setComputeDevice(cpu, for: .main)
-        }
-        #endif
         var found: VNRectangleObservation?
         do {
             try VNImageRequestHandler(ciImage: image).perform([request])
             found = request.results?.first
-            #if DEBUG
-            NSLog("Stub edges: document finder, confidence \(found?.confidence ?? 0)")
+            #if targetEnvironment(simulator)
+            // It runs in the simulator, but always comes back empty or unsure.
+            if (found?.confidence ?? 0) < 0.7 { found = fourEdges(image) }
             #endif
-        } catch {
-            // The document finder needs hardware some devices don't have. This one only looks for four straight edges.
-            let plain = VNDetectRectanglesRequest()
-            plain.minimumAspectRatio = 0.15
-            plain.minimumSize = 0.25
-            plain.quadratureTolerance = 20
-            plain.minimumConfidence = 0.8
-            try? VNImageRequestHandler(ciImage: image).perform([plain])
-            found = plain.results?.first
-            #if DEBUG
-            NSLog("Stub edges: four edge finder, confidence \(found?.confidence ?? 0), because \(error.localizedDescription)")
-            #endif
-        }
+        } catch { found = fourEdges(image) }
         guard let r = found, r.confidence > 0.7, r.boundingBox.width * r.boundingBox.height > 0.08 else { return nil }
         return [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft]
+    }
+
+    /// For devices the document finder can't run on. This one only looks for four straight edges.
+    private static func fourEdges(_ image: CIImage) -> VNRectangleObservation? {
+        let request = VNDetectRectanglesRequest()
+        request.minimumAspectRatio = 0.15
+        request.minimumSize = 0.25
+        request.quadratureTolerance = 20
+        request.minimumConfidence = 0.8
+        try? VNImageRequestHandler(ciImage: image).perform([request])
+        #if DEBUG
+        NSLog("Stub edges: four edges, confidence \(request.results?.first?.confidence ?? 0)")
+        #endif
+        return request.results?.first
     }
 
     private static func flatten(_ image: CIImage, _ c: [CGPoint]) -> CIImage {

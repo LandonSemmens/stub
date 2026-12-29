@@ -70,6 +70,8 @@ jobs:
           xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/Stub.app
           mkdir -p shots
           xcrun simctl ui "$UDID" content_size ${{ matrix.size }}
+          # The first launch after an install is slow, so get it out of the way.
+          xcrun simctl launch "$UDID" com.stubwriteoffs.app -screen log > /dev/null; sleep 25
           # The blank launch screen is a small file. Wait for something bigger, then until it stops changing.
           shot() {
             f="shots/${{ matrix.set }}-$1.png"; last=0
@@ -79,11 +81,13 @@ jobs:
               n=$(stat -f %z "$f"); d=$((n-last)); last=$n
               if [ $n -gt 100000 ] && [ ${d#-} -lt 1500 ] && [ $i -gt 3 ]; then break; fi
             done
+            xcrun simctl spawn "$UDID" launchctl list | grep -q com.stubwriteoffs || { echo "::error::$1 is not running, so it crashed"; touch crashed; }
             echo "$1 took $i looks, $n bytes"
           }
           for s in ${{ matrix.screens }}; do shot $s; done
           xcrun simctl spawn "$UDID" log show --last 15m --predicate 'eventMessage CONTAINS "Stub edges"' --style compact 2>/dev/null | grep "Stub edges" | sed 's/.*Stub edges/Stub edges/' | sort | uniq -c || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i stub || echo "No crashes"
+          [ ! -f crashed ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:

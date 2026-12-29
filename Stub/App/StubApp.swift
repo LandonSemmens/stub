@@ -42,6 +42,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("setup.done") private var setupDone = false
     @State private var keyboardUp = false
+    @State private var opened: Set<Screen> = []
     @State private var screen: Screen = UserDefaults.standard.object(forKey: "open.camera") as? Bool ?? true ? .capture : .log
 
     var body: some View {
@@ -65,11 +66,11 @@ struct RootView: View {
 
     private var tabs: some View {
         VStack(spacing: 0) {
-            TabView(selection: $screen) {
-                Tab(value: Screen.capture) { CaptureView(active: screen == .capture).toolbarVisibility(.hidden, for: .tabBar) }
-                Tab(value: Screen.log) { LogView().toolbarVisibility(.hidden, for: .tabBar) }
-                Tab(value: Screen.claims) { ClaimsView().toolbarVisibility(.hidden, for: .tabBar) }
-                Tab(value: Screen.taxTime) { TaxTimeView().toolbarVisibility(.hidden, for: .tabBar) }
+            ZStack {
+                page(.capture) { CaptureView(active: screen == .capture) }
+                page(.log) { LogView() }
+                page(.claims) { ClaimsView() }
+                page(.taxTime) { TaxTimeView() }
             }
             if !keyboardUp { TabBar(screen: $screen) }
         }
@@ -79,6 +80,14 @@ struct RootView: View {
         #if DEBUG
         .onAppear { if let s = Samples.tab { screen = s } }
         #endif
+    }
+
+    /// Made the first time it's opened, then kept, so each tab stays where you left it.
+    @ViewBuilder private func page<Content: View>(_ s: Screen, @ViewBuilder _ content: () -> Content) -> some View {
+        if screen == s || opened.contains(s) {
+            content().opacity(screen == s ? 1 : 0).allowsHitTesting(screen == s).accessibilityHidden(screen != s)
+                .onAppear { opened.insert(s) }
+        }
     }
 
     /// Asks iOS for a little time so the last receipt reaches the folder.
