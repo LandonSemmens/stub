@@ -20,13 +20,6 @@ struct SetupView: View {
                     Heading("Where should receipts go?")
                     Text("Pick iCloud Drive, or a folder in it. Stub makes its own folder there, and you can open it in the Files app.")
                         .font(.figure(.subheadline, .regular)).foregroundStyle(Theme.mute)
-                    if LiveContainer.pickerNeedsFix {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.amber).accessibilityHidden(true)
-                            Text(LiveContainer.howToFix).font(.figure(.footnote, .regular)).foregroundStyle(Theme.ink)
-                        }
-                        .padding(.vertical, 14).panel()
-                    }
                 }
             }
             .padding(20).padding(.top, 24)
@@ -35,6 +28,15 @@ struct SetupView: View {
         .background(Theme.ground)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
+                if LiveContainer.pickerNeedsFix {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.amber).accessibilityHidden(true)
+                        Text(LiveContainer.howToFix).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.figure(.footnote, .regular)).padding(.vertical, 12)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                }
                 Button("Pick a folder", systemImage: "folder") { picking = true }.buttonStyle(MainButton())
                 Button("Skip for now", action: done).frame(minHeight: 44)
             }

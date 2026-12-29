@@ -45,7 +45,10 @@ struct CaptureView: View {
         .fullScreenCover(isPresented: $typing) { TypeView().messages() }
         .sheet(isPresented: $showingSettings) { SettingsSheet() }
         #if DEBUG
-        .onAppear {
+        .task {
+            // iOS can drop a screen that opens in the same moment the app does.
+            guard ["review", "type"].contains(Samples.name) else { return }
+            try? await Task.sleep(for: .seconds(1))
             if Samples.name == "review", let e = store.live.last(where: { $0.category == .clientMeals }) { reviewing = e }
             if Samples.name == "type" { typing = true }
         }

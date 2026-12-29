@@ -7,18 +7,30 @@ private struct FolderPicker: ViewModifier {
     @Binding var picking: Bool
     let done: () -> Void
     @State private var working = false
+    @State private var chosen: URL?
+    @State private var open = false
 
     func body(content: Content) -> some View {
         content
             .disabled(working)
             .overlay { if working { ProgressView() } }
-            .sheet(isPresented: $picking) {
+            .sheet(isPresented: $picking, onDismiss: { open = false; useChosen() }) {
                 FolderBrowser { url in
+                    chosen = url
                     picking = false
-                    if let url { Task { await connect(url) } }
+                    useChosen()
                 }
                 .ignoresSafeArea()
+                .onAppear { open = true }
             }
+    }
+
+    /// Waits until the picker is off the screen, because a message can't show while it's closing.
+    /// iOS doesn't promise whether the answer or the closing comes first.
+    private func useChosen() {
+        guard !open, let url = chosen else { return }
+        chosen = nil
+        Task { await connect(url) }
     }
 
     private func connect(_ url: URL) async {
@@ -68,7 +80,7 @@ struct FolderBrowser: UIViewControllerRepresentable {
 /// LiveContainer runs apps inside itself and changes how the picker is made: every picker asks for
 /// files and folders together, and its picker only answers when "Fix File Picker" is on for the app.
 enum LiveContainer {
-    static let howToFix = "Stub is running in LiveContainer, which blocks folder picking until you allow it. Close Stub, hold its icon in LiveContainer, tap Settings, and turn on “Fix File Picker”. Leave the one marked Legacy off."
+    static let howToFix = "LiveContainer can block folder picking. Close Stub, hold its icon, tap Settings and turn on “Fix File Picker”, not the Legacy one."
 
     /// True when Stub is in LiveContainer with that setting off.
     static var pickerNeedsFix: Bool {
