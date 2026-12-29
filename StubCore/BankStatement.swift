@@ -92,8 +92,13 @@ enum BankStatement {
             guard !skip.contains(where: { low.contains($0) }) else { return nil }
             let key = "bank|\(f.day)|\(abs(f.cents))|\(low.trimmed)"
             seen[key, default: 0] += 1
-            return Line(id: seen[key]! > 1 ? "\(key)|\(seen[key]!)" : key, day: f.day, text: f.text, cents: abs(f.cents), merchant: tidy(f.text))
+            return Line(id: mark("\(key)|\(seen[key]!)"), day: f.day, text: f.text, cents: abs(f.cents), merchant: tidy(f.text))
         }
+    }
+
+    /// A short code for a line, so skipped lines can be remembered without keeping the bank's text.
+    private static func mark(_ s: String) -> String {
+        "bank|" + String(s.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }, radix: 36)
     }
 
     private struct Columns {
@@ -125,8 +130,9 @@ enum BankStatement {
             func all(_ test: (String) -> Bool) -> Int? { (0..<width).first { c in sample.allSatisfy { test($0[c]) } } }
             guard let d = all({ BankStatement.day($0) != nil }),
                   let a = all({ BankStatement.day($0) == nil && $0.contains(".") && BankStatement.amount($0) != nil }) else { return nil }
-            let letters = (0..<width).map { c in sample.reduce(0) { $0 + $1[c].filter(\.isLetter).count } }
-            guard let t = letters.indices.max(by: { letters[$0] < letters[$1] }), letters[t] > 0 else { return nil }
+            var letters = [Int](repeating: 0, count: width)
+            for r in sample { for c in 0..<width { letters[c] += r[c].filter(\.isLetter).count } }
+            guard let most = letters.max(), most > 0, let t = letters.firstIndex(of: most) else { return nil }
             (date, text, amount) = (d, t, a)
         }
     }
@@ -166,7 +172,8 @@ enum BankStatement {
     static func rows(_ text: String) -> [[String]] {
         let body = (text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let head = body.prefix(2000)
-        let comma = [",", ";", "\t"].max { a, b in head.filter { String($0) == a }.count < head.filter { String($0) == b }.count }.map(Character.init) ?? ","
+        var comma: Character = ","
+        for other: Character in [";", "\t"] where head.filter({ $0 == other }).count > head.filter({ $0 == comma }).count { comma = other }
         var out: [[String]] = [], row: [String] = [], cell = ""
         var quoted = false
         var i = body.startIndex

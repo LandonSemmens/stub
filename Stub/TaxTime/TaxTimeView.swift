@@ -15,50 +15,41 @@ struct TaxTimeView: View {
         let missing = s.needingDetail.count
         NavigationStack {
             List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Money.text(s.total)).font(.figure(.largeTitle, .bold)).monospacedDigit().foregroundStyle(Theme.blue)
-                        Text(pay.usesScheduleC ? "in write-offs. This lowers the income you’re taxed on. It isn’t the amount you get back."
-                             : "in job expenses. They count only in Alabama, only if you itemize, and only the part above 2% of your income.")
-                            .font(.subheadline).foregroundStyle(Theme.mute)
-                    }
-                    .padding(.bottom, 8).listRowSeparator(.hidden).slateRow()
-                    Button { Task { await prepare(s) } } label: {
-                        if working { ProgressView().tint(Theme.onBlue) } else { Label("Send to a tax preparer", systemImage: "square.and.arrow.up") }
-                    }
-                    .buttonStyle(MainButton()).disabled(working || (s.entries.isEmpty && s.total == 0))
-                    .listRowSeparator(.hidden).slateRow()
-                    Text("One file with a summary PDF, a spreadsheet and every receipt.\(missing == 0 ? "" : " \(missing) \(missing == 1 ? "entry still needs" : "entries still need") a detail. They’re at the top of your Log.")")
-                        .font(.footnote).foregroundStyle(Theme.mute).listRowSeparator(.hidden).slateRow()
+                PageHeader(title: "Tax time") {
+                    if store.years.count > 1 { YearMenu(year: $year) }
                 }
+                .quietRow(top: 8, bottom: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Money.text(s.total)).font(.total).monospacedDigit().foregroundStyle(s.total > 0 ? Theme.blue : Theme.mute).lineLimit(1).minimumScaleFactor(0.5)
+                    Text(pay.usesScheduleC ? "in \(String(year)) write-offs. This lowers the income you’re taxed on. It isn’t the amount you get back."
+                         : "in \(String(year)) job expenses. They count only in Alabama, only if you itemize, and only the part above 2% of your income.")
+                        .foregroundStyle(Theme.mute)
+                }
+                .quietRow(top: 0, bottom: 10)
+                Button { Task { await prepare(s) } } label: {
+                    if working { ProgressView().tint(Theme.onBlue) } else { Label("Send to a tax preparer", systemImage: "square.and.arrow.up") }
+                }
+                .buttonStyle(MainButton()).disabled(working || (s.entries.isEmpty && s.total == 0)).quietRow()
+                Text("One file with a summary PDF, a spreadsheet and every receipt.\(missing == 0 ? "" : " \(missing) \(missing == 1 ? "entry still needs" : "entries still need") a detail. They’re at the top of your Log.")")
+                    .font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute).quietRow()
                 if !s.lines.isEmpty {
-                    Section {
-                        ForEach(s.lines) { l in
-                            MoneyRow(title: l.title, detail: pay.usesScheduleC ? "Line \(l.line)" : "", cents: l.counts).slateRow()
-                        }
-                    } header: { Heading(pay.usesScheduleC ? "Schedule C" : "By type") }
+                    Heading(pay.usesScheduleC ? "Schedule C" : "By type").row()
+                    ForEach(s.lines) { l in MoneyRow(title: l.title, detail: pay.usesScheduleC ? "Line \(l.line)" : "", cents: l.counts).slateRow() }
                 }
                 if s.firstLicenseCents > 0 {
-                    Section {
-                        MoneyRow(title: "First license costs", detail: "The rules are disputed. Ask your preparer whether to claim it.", cents: s.firstLicenseCents).slateRow()
-                    } header: { Heading("Not in the total") }
+                    Heading("Not in the total").row()
+                    MoneyRow(title: "First license costs", detail: "The rules are disputed. Ask your preparer whether to claim it.", cents: s.firstLicenseCents).slateRow()
                 }
-                Section {
-                    ForEach(TaxNotes.alabama(pay), id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.ink).slateRow() }
-                } header: { Heading("Alabama return") }
+                Heading("Alabama return").row()
+                ForEach(TaxNotes.alabama(pay), id: \.self) { Text($0).foregroundStyle(Theme.ink).slateRow() }
                 if !TaxRules.isExact(year) {
                     Text("Limits for \(String(year)) aren’t in this version, so \(String(s.rules.year)) limits are used.")
-                        .font(.footnote).foregroundStyle(Theme.amber).slateRow()
+                        .font(.figure(.footnote, .regular)).foregroundStyle(Theme.amber).quietRow(top: 14)
                 }
                 Text("Stub adds up what you log. It isn’t tax advice, so have a preparer check the return.")
-                    .font(.footnote).foregroundStyle(Theme.mute).slateRow()
+                    .font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute).quietRow(top: 14, bottom: 20)
             }
-            .slateList()
-            .navigationTitle("Tax time")
-            .toolbar {
-                if store.years.count > 1 { ToolbarItem(placement: .topBarTrailing) { YearMenu(year: $year) } }
-                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
-            }
+            .rootPage("Tax time")
             .sheet(item: $sending) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
         }
     }
@@ -70,7 +61,7 @@ struct TaxTimeView: View {
         _ = store.saveSummary(pdf, year: year)
         var receipts: [URL] = []
         var absent = 0
-        for path in store.live.filter({ $0.day.year == year }).compactMap(\.receipt) {
+        for path in store.live.filter({ $0.day.year == year }).flatMap(\.files) {
             if let u = await store.receiptFile(path) { receipts.append(u) } else { absent += 1 }
         }
         let files = receipts, sheet = Spreadsheet.csv(s), y = year

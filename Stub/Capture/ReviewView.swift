@@ -19,8 +19,11 @@ struct ReviewView: View {
     @State private var choosing = false
     @State private var preview: URL?
     @State private var gone = false
+    @State private var cropping = false
+    @State private var workPart = ""
+    @State private var splitting = false
     @FocusState private var focus: Field?
-    private enum Field { case merchant, amount, person, note }
+    private enum Field { case merchant, amount, part, person, note }
 
     var body: some View {
         Group {
@@ -47,13 +50,19 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: 28) {
                 if style == .fresh { savedLine }
                 VStack(alignment: .leading, spacing: 2) {
-                    TextField("Store or company", text: e.merchant)
-                        .font(.figure(.title3)).foregroundStyle(Theme.ink)
-                        .focused($focus, equals: .merchant).submitLabel(.done).textInputAutocapitalization(.words)
-                        .frame(minHeight: 44)
+                    HStack(alignment: .bottom, spacing: 12) {
+                        TextField("Store or company", text: e.merchant)
+                            .font(.figure(.title3)).foregroundStyle(Theme.ink)
+                            .focused($focus, equals: .merchant).submitLabel(.done).textInputAutocapitalization(.words)
+                            .frame(minHeight: 44)
+                        if let path = store.entry(id)?.receipt, !path.hasSuffix(".pdf") {
+                            Thumbnail(path: path, version: store.entry(id)?.updatedAt) { commit(); cropping = true }
+                        }
+                    }
                     amount(e, counts: summary.counts(entry))
                     explain(entry, counts: summary.counts(entry)).padding(.top, 2)
                 }
+                warnings(e)
                 if entry.savingID == nil { categories(e) }
                 proof(e)
                 if entry.category.percentMode != .none { percent(e) }
@@ -86,6 +95,14 @@ struct ReviewView: View {
             }
         }
         .navigationBarBackButtonHidden(style == .fresh)
+        .toolbarVisibility(style == .fresh ? .hidden : .automatic, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) { if style == .fresh { Color.clear.frame(height: 1).background(Theme.ground) } }
+        .fullScreenCover(isPresented: $cropping) {
+            CropView { await store.croppable(store.entry(id) ?? entry) } done: { scan in
+                store.attach(scan, to: id)
+                draft = store.entry(id)
+            }
+        }
         .sheet(isPresented: $choosing) { CategoryPicker(current: entry.category) { choose($0, e) } }
     }
 
@@ -96,7 +113,36 @@ struct ReviewView: View {
             Spacer()
             Button("Undo") { remove() }.fontWeight(.semibold).foregroundStyle(Theme.blue).frame(minWidth: 44, minHeight: 44)
         }
-        .font(.subheadline).foregroundStyle(Theme.mute)
+        .font(.figure(.subheadline, .regular)).foregroundStyle(Theme.mute)
+    }
+
+    // MARK: Check it while you still have the paper
+
+    @ViewBuilder private func warnings(_ e: Binding<Entry>) -> some View {
+        let entry = e.wrappedValue
+        if entry.unsure, entry.receipt != nil {
+            notice(entry.amountCents == 0 ? "The total couldn’t be read." : "No line said “total”, so this amount is a guess.") {
+                if entry.amountCents > 0 { Chip(title: "It’s right") { e.wrappedValue.unsure = false } }
+                if style == .fresh, close == nil { Chip(title: "Retake") { remove(quietly: true) } }
+            }
+        }
+        if store.library.warnsDoubles, let pair = Watch.doubles(store.entries).first(where: { $0.copy.id == id }) {
+            notice("This looks like the same receipt twice. You logged \(Money.text(pair.first.paid)) on \(pair.first.day.spoken).") {
+                Chip(title: "Keep both") { store.markNotDouble(id) }
+                Chip(title: "Delete this one") { remove() }
+            }
+        }
+    }
+
+    private func notice<Buttons: View>(_ text: String, @ViewBuilder _ buttons: () -> Buttons) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.amber).accessibilityHidden(true)
+                Text(text).foregroundStyle(Theme.ink)
+            }
+            Wrap { buttons() }
+        }
+        .padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).panel()
     }
 
     // MARK: Amount
@@ -108,7 +154,11 @@ struct ReviewView: View {
                 TextField("0.00", text: $typedAmount)
                     .keyboardType(.decimalPad).focused($focus, equals: .amount)
                     .onChange(of: typedAmount) { _, t in
-                        if let c = Money.parse(t) { e.wrappedValue.amountCents = c; e.wrappedValue.tripDays = nil }
+                        guard let c = Money.parse(t), c != e.wrappedValue.paid else { return }
+                        e.wrappedValue.amountCents = c
+                        e.wrappedValue.paidCents = nil
+                        e.wrappedValue.tripDays = nil
+                        e.wrappedValue.unsure = false
                     }
                     .accessibilityLabel("Amount")
                     .task { if editingAmount { focus = .amount } }
@@ -116,9 +166,9 @@ struct ReviewView: View {
             .font(.amount).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.4)
         } else {
             Button {
-                typedAmount = Money.plain(e.wrappedValue.amountCents)
+                typedAmount = Money.plain(e.wrappedValue.paid)
                 editingAmount = true
-            } label: { AmountFigure(cents: e.wrappedValue.amountCents, counts: counts) }
+            } label: { AmountFigure(cents: e.wrappedValue.paid, counts: counts) }
                 .buttonStyle(Pressed())
                 .accessibilityHint("Changes the amount")
         }
@@ -131,7 +181,7 @@ struct ReviewView: View {
             else { "\(Money.text(counts)) counts." }
         let rule = e.category == .unsorted ? "" : e.category.rule
         return Text("\(Text(lead).foregroundStyle(Theme.blue).fontWeight(.semibold)) \(rule)")
-            .foregroundStyle(Theme.mute).font(.subheadline)
+            .foregroundStyle(Theme.mute).font(.figure(.subheadline, .regular))
     }
 
     // MARK: Category
@@ -170,7 +220,7 @@ struct ReviewView: View {
 
     private func ask(_ title: String, _ hint: String, _ text: Binding<String>, _ field: Field, _ answers: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title).font(.figure(.subheadline, .semibold)).foregroundStyle(Theme.ink)
             TextField(hint, text: text)
                 .focused($focus, equals: field).submitLabel(.done).textInputAutocapitalization(.sentences)
                 .field().accessibilityLabel(title)
@@ -191,14 +241,14 @@ struct ReviewView: View {
                 Text(days.wrappedValue == 0 ? "Use the daily rate" : "Daily rate, \(days.wrappedValue) \(days.wrappedValue == 1 ? "day" : "days")")
             }
             Text("Tap + for each day of the trip. It replaces the amount with \(Money.text(rules.mealsDailyRateCents)) a day, and three quarters of that on the first and last day. Some cities have a higher rate. No meal receipts needed.")
-                .font(.footnote).foregroundStyle(Theme.mute)
+                .font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
         }
     }
 
     private func percent(_ e: Binding<Entry>) -> some View {
         let set = e.wrappedValue.workPercent ?? (e.wrappedValue.category.percentMode == .optional ? 100 : nil)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("How much is for work?").font(.subheadline.weight(.semibold))
+            Text("How much is for work?").font(.figure(.subheadline, .semibold))
             Wrap {
                 ForEach([25, 50, 60, 70, 80, 90, 100], id: \.self) { p in
                     Chip(title: "\(p)%", on: set == p) { e.wrappedValue.workPercent = p }
@@ -216,6 +266,10 @@ struct ReviewView: View {
         let day = Binding { e.wrappedValue.day.date } set: { (d: Date) in e.wrappedValue.day = Day(d) }
         return VStack(spacing: 0) {
             DatePicker("Date", selection: day, in: ...Date.now, displayedComponents: .date).frame(minHeight: 52)
+            if e.wrappedValue.savingID == nil, e.wrappedValue.amountCents > 0 {
+                Divider().overlay(Theme.line)
+                part(e)
+            }
             if e.wrappedValue.savingID == nil {
                 Divider().overlay(Theme.line)
                 HStack {
@@ -237,8 +291,33 @@ struct ReviewView: View {
                 TextField("Note", text: e.note).focused($focus, equals: .note).submitLabel(.done).frame(minHeight: 52)
             }
         }
-        .padding(.horizontal, 16)
-        .background(Theme.panel, in: .rect(cornerRadius: 14))
+        .panel()
+    }
+
+    /// Work and personal things on one receipt.
+    @ViewBuilder private func part(_ e: Binding<Entry>) -> some View {
+        Toggle("Only part was for work", isOn: Binding { splitting || e.wrappedValue.paidCents != nil } set: { on in
+            splitting = on
+            if on { workPart = ""; focus = .part } else if let p = e.wrappedValue.paidCents {
+                e.wrappedValue.amountCents = p
+                e.wrappedValue.paidCents = nil
+            }
+        }).frame(minHeight: 52)
+        if splitting || e.wrappedValue.paidCents != nil {
+            HStack {
+                Text("Work part of \(Money.text(e.wrappedValue.paid))").foregroundStyle(Theme.mute)
+                TextField("0.00", text: $workPart).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    .focused($focus, equals: .part).accessibilityLabel("Work part")
+                    .task { if splitting { focus = .part } else { workPart = Money.plain(e.wrappedValue.amountCents) } }
+                    .onChange(of: workPart) { _, t in
+                        guard let c = Money.parse(t), c > 0 else { return }
+                        let whole = e.wrappedValue.paid
+                        e.wrappedValue.paidCents = whole
+                        e.wrappedValue.amountCents = min(c, whole)
+                    }
+            }
+            .frame(minHeight: 48)
+        }
     }
 
     private var repeats: Binding<Bill.Every?> {
@@ -251,14 +330,21 @@ struct ReviewView: View {
     }
 
     private func receipt(_ e: Entry) -> some View {
-        let path = store.entry(id)?.receipt
-        return VStack(alignment: .leading, spacing: 12) {
-            if let path {
+        let files = store.entry(id)?.files ?? []
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(files.enumerated()), id: \.element) { n, path in
                 Button { Task { await open(path) } } label: {
-                    Label("Open the receipt", systemImage: "doc.text.image").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    Label(n == 0 ? "Open the receipt" : "Open page \(n + 1)", systemImage: "doc.text.image").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
             }
-            AddReceipt(title: path == nil ? "Add a receipt" : "Replace the receipt") { scan in
+            if !files.isEmpty {
+                AddReceipt(title: "Add another page", symbol: "doc.badge.plus") { scan in
+                    commit()
+                    store.addPage(scan, to: id)
+                    draft = store.entry(id)
+                }
+            }
+            AddReceipt(title: files.isEmpty ? "Add a receipt" : "Replace the receipt") { scan in
                 commit()
                 store.attach(scan, to: id)
                 draft = store.entry(id)
@@ -286,10 +372,36 @@ struct ReviewView: View {
         if let close { close() } else { dismiss() }
     }
 
-    private func remove() {
+    private func remove(quietly: Bool = false) {
         commit()
         gone = true
         store.delete(id)
+        if quietly { store.toast = nil }
         if let close { close() } else { dismiss() }
+    }
+}
+
+/// The cropped receipt, small. Tap it to fix the crop.
+private struct Thumbnail: View {
+    let path: String
+    let version: Date?
+    let action: () -> Void
+    @Environment(Store.self) private var store
+    @State private var image: CGImage?
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Theme.raised
+                if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { Image(systemName: "crop").foregroundStyle(Theme.mute) }
+            }
+            .frame(width: 48, height: 64).clipShape(.rect(cornerRadius: 6))
+        }
+        .buttonStyle(Pressed())
+        .accessibilityLabel("Fix the crop")
+        .task(id: "\(path) \(version?.timeIntervalSince1970 ?? 0)") {
+            guard let url = await store.receiptFile(path) else { return }
+            image = await Task.detached { CGImage.load(url, longest: 240) }.value
+        }
     }
 }

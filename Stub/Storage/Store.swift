@@ -13,6 +13,7 @@ final class Store {
     private(set) var library = Library()
     private(set) var syncState: SyncState = CloudFolder.isChosen ? .saved : .noFolder
     private(set) var folderName = CloudFolder.displayName
+    private(set) var lastSaved = UserDefaults.standard.object(forKey: "saved.at") as? Date
     var toast: Toast?
     var problem: String?
 
@@ -26,8 +27,15 @@ final class Store {
         self.root = root
         load()
         sync = FolderSync(root: root) { [weak self] state in
-            Task { @MainActor in self?.syncState = state }
+            Task { @MainActor in self?.synced(state) }
         }
+    }
+
+    private func synced(_ state: SyncState) {
+        syncState = state
+        guard state == .saved else { return }
+        lastSaved = .now
+        UserDefaults.standard.set(Date.now, forKey: "saved.at")
     }
 
     // MARK: Reading
@@ -54,6 +62,7 @@ final class Store {
     @discardableResult
     func add(_ scan: Scan) -> Entry {
         var e = Entry(day: scan.facts.day ?? .today, merchant: scan.facts.merchant, amountCents: scan.facts.totalCents ?? 0)
+        e.unsure = !scan.facts.sureTotal
         if let last = CategoryGuess.learned(merchant: e.merchant, from: entries) {
             e.category = last.category
             e.workPercent = last.workPercent
@@ -68,23 +77,55 @@ final class Store {
         var e = new
         fillPercent(&e)
         e.updatedAt = .now
-        if let scan { e.receipt = keep(scan, for: e) }
+        if let scan {
+            e.receipt = keep(scan, for: e)
+            keepOriginal(scan, for: e.id)
+        }
         entries.append(e)
         sort()
         save(months: [e.day.monthKey], receipts: [e.receipt].compactMap { $0 })
         return e
     }
 
+    /// Another photo of the same receipt. The total is often on the last one.
+    func addPage(_ scan: Scan, to id: UUID) {
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        var e = entries[i]
+        guard let path = keep(scan, for: e, page: e.files.count + 1) else { return }
+        e.pages.append(path)
+        if let t = scan.facts.totalCents, e.amountCents == 0 || (e.unsure && scan.facts.sureTotal) {
+            e.amountCents = t
+            e.unsure = !scan.facts.sureTotal
+        }
+        if e.merchant.isEmpty { e.merchant = scan.facts.merchant }
+        e.updatedAt = .now
+        entries[i] = e
+        save(months: [e.day.monthKey], receipts: [path])
+    }
+
+    func markNotDouble(_ id: UUID) {
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[i].notDouble = true
+        entries[i].updatedAt = .now
+        save(months: [entries[i].day.monthKey])
+    }
+
     func attach(_ scan: Scan, to id: UUID) {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
         var e = entries[i]
         let old = e.receipt
-        if e.amountCents == 0, let t = scan.facts.totalCents { e.amountCents = t }
+        if let t = scan.facts.totalCents, e.amountCents == 0 || (e.unsure && scan.facts.sureTotal) {
+            e.amountCents = t
+            e.unsure = !scan.facts.sureTotal
+        }
+        if e.merchant.isEmpty, e.savingID == nil { e.merchant = scan.facts.merchant }
+        if e.category == .unsorted, let g = scan.facts.guess { e.category = g }
         guard let path = keep(scan, for: e) else { return }
         e.receipt = path
         e.updatedAt = .now
         entries[i] = e
         if let old, old != path { discard(old) }
+        keepOriginal(scan, for: id)
         save(months: [e.day.monthKey], receipts: [path])
     }
 
@@ -96,6 +137,8 @@ final class Store {
         e.day = draft.day
         e.merchant = draft.merchant.trimmed
         e.amountCents = draft.amountCents
+        e.paidCents = draft.paidCents
+        e.unsure = draft.unsure
         e.category = draft.category
         e.workPercent = draft.workPercent
         e.person = draft.person.trimmed
@@ -109,6 +152,11 @@ final class Store {
         if let path = old.receipt, let moved = rename(path, for: e) {
             e.receipt = moved
             written = [moved]
+        }
+        for (n, path) in old.pages.enumerated() {
+            guard let moved = rename(path, for: e, page: n + 2) else { continue }
+            e.pages[n] = moved
+            written.append(moved)
         }
         entries[i] = e
         sort()
@@ -206,7 +254,7 @@ final class Store {
         write((try? JSON.encode(library)) ?? Data(), to: FileNames.settings)
         let months = Set(entries.map(\.day.monthKey))
         for m in months { writeMonth(m) }
-        let receipts = entries.compactMap(\.receipt).filter { !found.files.contains($0) }
+        let receipts = entries.flatMap(\.files).filter { !found.files.contains($0) }
         copy(write: [FileNames.settings] + months.map { FileNames.data(month: $0) } + receipts + years.map(writeSpreadsheet))
         return entries.filter { !before.contains($0.id) && $0.deletedAt == nil }.count
     }
@@ -216,12 +264,20 @@ final class Store {
         await recoverDamaged()
         logBills()
         clearOldDeletions()
+        clearOriginals()
         weeklyBackup()
         await sync.flush()
         await importInbox()
     }
 
     func flush() async { await sync.flush() }
+
+    /// Copies every file on the phone to the folder again.
+    func copyEverything() async {
+        let paths = [FileNames.settings] + Set(entries.map(\.day.monthKey)).map { FileNames.data(month: $0) } + entries.flatMap(\.files) + years.map(writeSpreadsheet)
+        await sync.add(write: paths)
+        await sync.flush()
+    }
 
     private func recoverDamaged() async {
         for path in damaged {
@@ -342,15 +398,39 @@ final class Store {
         Task { await s?.add(write: write, delete: delete) }
     }
 
-    private func keep(_ scan: Scan, for e: Entry) -> String? {
-        let path = FileNames.receipt(for: e, ext: scan.ext, taken: Set(entries.compactMap(\.receipt)))
+    private func keep(_ scan: Scan, for e: Entry, page: Int = 1) -> String? {
+        let path = FileNames.receipt(for: e, ext: scan.ext, taken: taken(except: e.id), page: page)
         return write(scan.data, to: path) ? path : nil
     }
 
+    // Uncropped pictures stay a week in the phone's cache, in case a crop needs fixing.
+    private static let originals = URL.cachesDirectory.appendingPathComponent("originals")
+
+    private func keepOriginal(_ scan: Scan, for id: UUID) {
+        guard let data = scan.original else { return }
+        try? FileManager.default.createDirectory(at: Self.originals, withIntermediateDirectories: true)
+        try? data.write(to: Self.originals.appendingPathComponent("\(id).jpg"))
+    }
+
+    private func clearOriginals() {
+        let old = Date.now.addingTimeInterval(-7 * 86_400)
+        for u in (try? FileManager.default.contentsOfDirectory(at: Self.originals, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        where (try? u.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast < old { try? FileManager.default.removeItem(at: u) }
+    }
+
+    /// The best picture to crop from: the whole photo if it's still here, or the saved receipt.
+    func croppable(_ e: Entry) async -> CGImage? {
+        let whole = Self.originals.appendingPathComponent("\(e.id).jpg")
+        if FileManager.default.fileExists(atPath: whole.path) { return CGImage.load(whole) }
+        guard let path = e.receipt, !path.hasSuffix(".pdf"), let url = await receiptFile(path) else { return nil }
+        return CGImage.load(url)
+    }
+
+    private func taken(except id: UUID) -> Set<String> { Set(entries.filter { $0.id != id }.flatMap(\.files)) }
+
     /// Nil when the name already fits, or the file isn't on this phone.
-    private func rename(_ path: String, for e: Entry) -> String? {
-        let taken = Set(entries.filter { $0.id != e.id }.compactMap(\.receipt))
-        let new = FileNames.receipt(for: e, ext: (path as NSString).pathExtension, taken: taken)
+    private func rename(_ path: String, for e: Entry, page: Int = 1) -> String? {
+        let new = FileNames.receipt(for: e, ext: (path as NSString).pathExtension, taken: taken(except: e.id), page: page)
         let from = root.appendingPathComponent(path), to = root.appendingPathComponent(new)
         guard new != path, FileManager.default.fileExists(atPath: from.path) else { return nil }
         do {
@@ -374,7 +454,7 @@ final class Store {
         guard !old.isEmpty else { return }
         let ids = Set(old.map(\.id))
         entries.removeAll { ids.contains($0.id) }
-        old.compactMap(\.receipt).forEach(discard)
+        old.flatMap(\.files).forEach(discard)
         save(months: old.map(\.day.monthKey))
     }
 
@@ -395,6 +475,6 @@ final class Store {
     }
 
     #if DEBUG
-    func loadSamples(_ e: [Entry], _ l: Library) { entries = e; library = l; sort(); syncState = .saved; folderName = "iCloud Drive/Stub" }
+    func loadSamples(_ e: [Entry], _ l: Library) { entries = e; library = l; sort(); syncState = .saved; folderName = "iCloud Drive/Stub"; lastSaved = .now }
     #endif
 }

@@ -45,7 +45,7 @@ struct CategoryPicker: View {
             Image(systemName: c.symbol).foregroundStyle(Theme.mute).frame(width: 26).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.title).foregroundStyle(Theme.ink)
-                Text(c.rule).font(.footnote).foregroundStyle(Theme.mute)
+                Text(c.rule).font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
             }
             Spacer(minLength: 0)
             if c == current { Image(systemName: "checkmark").foregroundStyle(Theme.blue).accessibilityLabel("Current") }

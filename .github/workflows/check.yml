@@ -31,10 +31,13 @@ jobs:
             screens: setup capture review type log claims taxtime
           - set: more
             size: large
-            screens: category entry unsorted settings scan pdf pdf2
+            screens: scan crop settings settings2 bank entry unsorted category
+          - set: rest
+            size: large
+            screens: yearend share home saving pdf pdf2
           - set: big
             size: accessibility-large
-            screens: review log type taxtime entry
+            screens: review log type settings claims
     steps:
       - uses: actions/checkout@v4
       - name: Generate project

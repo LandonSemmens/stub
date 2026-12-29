@@ -27,17 +27,23 @@ enum Samples {
         case "saving": NavigationStack { SavingDetail(saving: BigSaving.all[1], year: 2026) }
         case "entry": NavigationStack { ReviewView(id: store.live.first { $0.category == .phoneInternet }!.id, style: .later) }
         case "unsorted": ReviewView(id: store.live.first { $0.category == .unsorted }!.id)
+        case "settings2": NavigationStack { SettingsView() }
+        case "yearend": NavigationStack { YearEndView(year: 2026) }
+        case "bank": NavigationStack { BankCheckView() }
+        case "share": NavigationStack { ShareSetupView() }
+        case "crop": CropView { paper(diner, turned: false).cgImage } done: { _ in }
         case "scan": ScanCheck()
         case "pdf", "pdf2": PDFCheck(page: name == "pdf" ? 0 : 1, store: store)
         default: EmptyView()
         }
     }
-    static var isAlone: Bool { ["setup", "settings", "home", "category", "saving", "entry", "unsorted", "scan", "pdf", "pdf2"].contains(name) }
+    static var isAlone: Bool { ["setup", "settings", "home", "category", "saving", "entry", "unsorted", "scan", "pdf", "pdf2", "settings2", "yearend", "bank", "share", "crop"].contains(name) }
 
     @MainActor static func store() -> Store {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("samples")
         try? FileManager.default.removeItem(at: root)
         let s = Store(root: root)
+        Day.pretend = Day(2026, 12, 28)
         var l = Library()
         l.percents = ["phoneInternet": 70]
         if name != "home" { l.hidden = [:] } else { l.homeOffice["2026"] = HomeOffice(feet: 120, months: 12, homeFeet: 1400, monthlyCostCents: 145_000) }
@@ -52,6 +58,9 @@ enum Samples {
             if c == .phoneInternet { x.workPercent = 70; x.billID = phone.id }
             return x
         }
+        let folder = root.appendingPathComponent("2026/Receipts")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? paper(diner, on: nil).jpegData(compressionQuality: 0.8)?.write(to: folder.appendingPathComponent("Magnolia Diner.jpg"))
         s.loadSamples([
             e(12, 28, "Magnolia Diner", 44_80, .clientMeals, person: "Dana Whitfield", note: "Policy review"),
             e(12, 28, "Office Depot", 31_16, .supplies),
@@ -69,12 +78,15 @@ enum Samples {
             e(10, 27, "Verizon", 85_00, .phoneInternet, paper: false),
             e(10, 14, "State license renewal", 80_00, .licenses),
             e(9, 2, "Exam prep course", 199_00, .firstLicense),
+            e(10, 9, "Zoom", 15_99, .software),
+            e(9, 9, "Zoom", 15_99, .software),
+            e(12, 27, "Office Depot", 31_16, .supplies),
         ], l)
         return s
     }
 }
 
-/// Draws a receipt lying crooked on a table, then runs it through the real scanner.
+/// Draws a receipt lying sideways and crooked, then runs it through the real scanner.
 private struct ScanCheck: View {
     @Environment(Store.self) private var store
     @State private var id: UUID?
@@ -84,39 +96,79 @@ private struct ScanCheck: View {
             if let id { NavigationStack { ReviewView(id: id) } } else { ProgressView() }
         }
         .task {
-            let photo = Self.photo()
+            guard let photo = Samples.paper(turned: true).jpegData(compressionQuality: 0.9) else { return }
             guard let scan = await Task.detached(operation: { Scanner.scan(photo: photo) }).value else { return }
             id = store.add(scan).id
         }
     }
+}
 
-    private static func photo() -> Data {
-        let size = CGSize(width: 1500, height: 2000)
-        return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { ctx in
-            UIColor(red: 0.25, green: 0.2, blue: 0.16, alpha: 1).setFill()
+/// A receipt on a table, outlined by the real edge finder.
+struct SampleCamera: View {
+    @State private var corners: [CGPoint] = []
+    private let photo = Samples.paper(Samples.diner, turned: false)
+
+    var body: some View {
+        GeometryReader { g in
+            let scale = max(g.size.width / photo.size.width, g.size.height / photo.size.height)
+            let w = photo.size.width * scale, h = photo.size.height * scale
+            Image(uiImage: photo).resizable().frame(width: w, height: h)
+                .overlay {
+                    Path { p in
+                        guard corners.count == 4 else { return }
+                        p.addLines(corners.map { CGPoint(x: $0.x * w, y: $0.y * h) })
+                        p.closeSubpath()
+                    }
+                    .stroke(Theme.blue, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                }
+                .position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .clipped().ignoresSafeArea(edges: .top)
+        .task { if let cg = photo.cgImage { corners = Scanner.findCorners(cg) ?? [] } }
+    }
+}
+
+extension Samples {
+    typealias Paper = (name: String, lines: [(String, String)], total: String)
+    static let depot: Paper = ("OFFICE DEPOT", [("Store 2214", ""), ("12/21/2026", "4:12 PM"), ("", ""), ("Copy paper", "24.99"), ("Folders", "3.79"), ("Subtotal", "28.78"), ("Sales tax", "2.38")], "$31.16")
+    static let diner: Paper = ("MAGNOLIA DINER", [("12/28/2026", "12:14 PM"), ("", ""), ("2 Lunch plate", "27.90"), ("2 Iced tea", "6.50"), ("Tax", "3.44"), ("Tip", "6.96")], "$44.80")
+
+    /// Crooked on a dark table, or just the paper when `on` is nil. `turned` lays it on its side.
+    static func paper(_ p: Paper = depot, turned: Bool, on table: UIColor? = UIColor(red: 0.2, green: 0.18, blue: 0.15, alpha: 1)) -> UIImage {
+        let size = table == nil ? CGSize(width: 800, height: 1100) : turned ? CGSize(width: 2000, height: 1500) : CGSize(width: 1500, height: 2300)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            (table ?? .white).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
-            ctx.cgContext.translateBy(x: 750, y: 1000)
-            ctx.cgContext.rotate(by: 0.07)
-            UIColor(white: 0.96, alpha: 1).setFill()
-            ctx.fill(CGRect(x: -400, y: -750, width: 800, height: 1500))
-            func line(_ left: String, _ right: String = "", _ y: CGFloat, _ pt: CGFloat = 40) {
+            ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
+            if table != nil { ctx.cgContext.rotate(by: turned ? .pi / 2 + 0.07 : -0.09) }
+            UIColor(white: 0.95, alpha: 1).setFill()
+            ctx.fill(CGRect(x: -400, y: -550, width: 800, height: 1100))
+            func line(_ left: String, _ right: String, _ y: CGFloat, _ pt: CGFloat) {
                 let a: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: pt, weight: .regular), .foregroundColor: UIColor.black]
                 (left as NSString).draw(at: CGPoint(x: -350, y: y), withAttributes: a)
-                let w = (right as NSString).size(withAttributes: a).width
-                (right as NSString).draw(at: CGPoint(x: 350 - w, y: y), withAttributes: a)
+                (right as NSString).draw(at: CGPoint(x: 350 - (right as NSString).size(withAttributes: a).width, y: y), withAttributes: a)
             }
-            line("OFFICE DEPOT", "", -690, 64)
-            line("Store 2214", "", -590)
-            line("12/21/2026", "4:12 PM", -520)
-            line("Copy paper", "24.99", -380)
-            line("Folders", "3.79", -310)
-            line("Subtotal", "28.78", -170)
-            line("Sales tax", "2.38", -100)
-            line("TOTAL", "$31.16", 0, 52)
-            line("Cash", "40.00", 120)
-            line("Change", "8.84", 190)
+            line(p.name, "", -490, 62)
+            var y: CGFloat = -380
+            for l in p.lines { line(l.0, l.1, y, 40); y += 72 }
+            line("TOTAL", p.total, y + 30, 52)
         }
     }
+
+    static func paper(_ p: Paper, on table: UIColor?) -> UIImage { paper(p, turned: false, on: table) }
+
+    static let statement = Data("""
+    Transaction Date,Post Date,Description,Category,Type,Amount
+    12/22/2026,12/23/2026,OFFICE DEPOT #2214 MOBILE AL,Shopping,Sale,-18.40
+    12/20/2026,12/21/2026,ZOOM.US 888-799-9666,Services,Sale,-15.99
+    12/19/2026,12/20/2026,TST* HARBOR GRILL 0412,Food,Sale,-38.15
+    12/18/2026,12/19/2026,HAMPTON INN 334-555-0100 AL,Travel,Sale,-139.00
+    12/16/2026,12/17/2026,CORNER GROCERY 88,Groceries,Sale,-64.02
+    12/11/2026,12/12/2026,USPS PO 0155,Services,Sale,-9.85
+    12/05/2026,12/06/2026,Payment Thank You,,Payment,200.00
+    """.utf8)
 }
 
 private struct PDFCheck: View {

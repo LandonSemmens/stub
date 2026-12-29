@@ -27,7 +27,7 @@ struct TypeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if let known {
-                            Text(known.rule).font(.subheadline).foregroundStyle(Theme.mute)
+                            Text(known.rule).font(.figure(.subheadline, .regular)).foregroundStyle(Theme.mute)
                         } else {
                             Heading(cents == 0 ? "Type the amount" : "Tap one to save")
                             Wrap {

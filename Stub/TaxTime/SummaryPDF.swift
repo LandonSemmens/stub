@@ -95,7 +95,7 @@ enum SummaryPDF {
                   s.entries.map { e in
                       [e.day.description, e.merchant, e.category.title + (e.category.percentMode != .none ? e.workPercent.map { ", \($0)% work" } ?? "" : ""),
                        [e.person, e.note].filter { !$0.isEmpty }.joined(separator: ". "), e.receipt == nil ? "" : "Yes",
-                       Money.text(e.amountCents), Money.text(s.counts(e))]
+                       Money.text(e.paid), Money.text(s.counts(e))]
                   })
         }
     }

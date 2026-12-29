@@ -23,7 +23,7 @@ struct HomeOfficeView: View {
                     Text(Money.text(max(simple, actual))).font(.figure(.largeTitle, .bold)).monospacedDigit()
                         .foregroundStyle(max(simple, actual) > 0 ? Theme.blue : Theme.mute)
                     Text("Only counts for space you use just for this work, regularly, and do most of your admin work in. It can’t be more than your profit.")
-                        .font(.footnote).foregroundStyle(Theme.mute)
+                        .font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
                 }
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 12, trailing: 20))
             }

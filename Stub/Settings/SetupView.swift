@@ -14,12 +14,12 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Heading("How are you paid for insurance sales?")
                     ForEach(PayType.allCases) { p in option(p) }
-                    Text("Not sure? Leave it on 1099. You can change it later in Settings.").font(.footnote).foregroundStyle(Theme.mute)
+                    Text("Not sure? Leave it on 1099. You can change it later in Settings.").font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Heading("Where should receipts go?")
                     Text("Pick iCloud Drive, or a folder in it. Stub makes its own folder there, and you can open it in the Files app.")
-                        .font(.subheadline).foregroundStyle(Theme.mute)
+                        .font(.figure(.subheadline, .regular)).foregroundStyle(Theme.mute)
                 }
             }
             .padding(20).padding(.top, 24)
@@ -42,8 +42,8 @@ struct SetupView: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Theme.blue : Theme.mute).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(p.title).font(.headline).foregroundStyle(Theme.ink)
-                    Text(p.detail).font(.footnote).foregroundStyle(Theme.mute).multilineTextAlignment(.leading)
+                    Text(p.title).font(.figure(.headline)).foregroundStyle(Theme.ink)
+                    Text(p.detail).font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
             }

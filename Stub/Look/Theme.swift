@@ -20,12 +20,12 @@ extension Color {
 }
 
 extension Font {
-    enum FigureWeight: String { case medium = "Medium", semibold = "SemiBold", bold = "Bold" }
+    enum FigureWeight: String { case regular = "Regular", medium = "Medium", semibold = "SemiBold", bold = "Bold" }
 
     /// Public Sans, the typeface made for US government forms. Used for money and headings.
     static func figure(_ style: TextStyle, _ weight: FigureWeight = .semibold) -> Font {
         let size: CGFloat = switch style {
-        case .largeTitle: 34
+        case .largeTitle: 30
         case .title: 28
         case .title2: 22
         case .title3: 20
@@ -38,7 +38,10 @@ extension Font {
         return .custom("PublicSans-\(weight.rawValue)", size: size, relativeTo: style)
     }
 
-    static let amount = Font.custom("PublicSans-Bold", size: 64, relativeTo: .largeTitle)
+    /// Default text size in the app.
+    static let base = Font.figure(.subheadline, .regular)
+    static let amount = Font.custom("PublicSans-Bold", size: 60, relativeTo: .largeTitle)
+    static let total = Font.custom("PublicSans-Bold", size: 42, relativeTo: .largeTitle)
 }
 
 /// The amount, filled with blue by the share that counts. The app's one flourish.
@@ -72,7 +75,7 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.figure(.subheadline, .medium))
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, 15)
                 .padding(.vertical, 8)
@@ -96,7 +99,7 @@ struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.figure(.headline))
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(Theme.onBlue)
             .background(Theme.blue, in: .rect(cornerRadius: 14))
@@ -145,18 +148,18 @@ struct MoneyRow: View {
     var warn = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(spacing: 12) {
             if warn {
-                Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.amber).accessibilityHidden(true)
+                Image(systemName: "exclamationmark.circle").font(.system(size: 20)).foregroundStyle(Theme.amber).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Theme.ink).lineLimit(2)
-                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Theme.mute) }
+                if !detail.isEmpty { Text(detail).font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute) }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(Money.text(cents)).font(.figure(.callout)).monospacedDigit().foregroundStyle(Theme.ink)
-                if let of { Text("of \(Money.text(of))").font(.footnote).monospacedDigit().foregroundStyle(Theme.mute) }
+                Text(Money.text(cents)).font(.figure(.subheadline)).monospacedDigit().foregroundStyle(Theme.ink)
+                if let of { Text("of \(Money.text(of))").font(.figure(.footnote, .regular)).monospacedDigit().foregroundStyle(Theme.mute) }
             }
         }
         .contentShape(.rect)
@@ -165,17 +168,35 @@ struct MoneyRow: View {
 }
 
 extension View {
-    /// Lists on the slate ground with quiet dividers.
+    /// Lists on the slate ground with quiet full-width dividers.
     func slateList() -> some View {
         listStyle(.plain).scrollContentBackground(.hidden).background(Theme.ground)
+            .environment(\.defaultMinListRowHeight, 1)
     }
 
     func slateRow() -> some View {
         listRowBackground(Color.clear).listRowSeparatorTint(Theme.line)
+            .listRowSeparator(.hidden, edges: .top)
+            .listRowInsets(EdgeInsets(top: 12, leading: 18, bottom: 12, trailing: 18))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .navigationLinkIndicatorVisibility(.hidden)
     }
 
+    /// Titles, headings and notes: no dividers, tighter.
+    func quietRow(top: CGFloat = 4, bottom: CGFloat = 4) -> some View {
+        listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: top, leading: 18, bottom: bottom, trailing: 18))
+    }
+
+    /// Rows inside a rounded group, for Settings and forms.
     func panelRow() -> some View {
         listRowBackground(Theme.panel).listRowSeparatorTint(Theme.line)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    /// The rounded panel.
+    func panel() -> some View {
+        padding(.horizontal, 14).background(Theme.panel, in: .rect(cornerRadius: 16))
     }
 
     /// Text box look: a panel with a visible edge.
@@ -190,8 +211,23 @@ struct Heading: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.mute).textCase(nil)
+        Text(text).font(.figure(.subheadline, .semibold)).foregroundStyle(Theme.mute).textCase(nil)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// As a list row, so it scrolls with the list.
+    func row() -> some View { quietRow(top: 20, bottom: 0) }
+}
+
+/// A tappable line inside a rounded panel.
+struct PanelLine<Content: View>: View {
+    var last = false
+    let action: () -> Void
+    @ViewBuilder let content: Content
+    var body: some View {
+        Button(action: action) { content.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+            .buttonStyle(Pressed())
+            .overlay(alignment: .bottom) { if !last { Theme.line.frame(height: 1) } }
     }
 }
 
@@ -199,7 +235,7 @@ extension Day {
     /// "Today", "Yesterday" or "Mon, Dec 28".
     var spoken: String {
         if self == .today { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        if days(to: .today) == 1 { return "Yesterday" }
         return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 }

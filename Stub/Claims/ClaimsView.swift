@@ -5,65 +5,75 @@ struct ClaimsView: View {
     @Environment(Store.self) private var store
     @State private var year = Day.today.year
     @State private var showAll = false
+    @State private var path = NavigationPath()
 
-    private enum Place: Hashable { case finder(String), category(Category), saving(String), homeOffice, never }
+    private enum Place: Hashable { case finder(String), category(Category), saving(String), homeOffice, never, yearEnd, bank }
 
     var body: some View {
         let s = store.summary(year)
         let open = Finder.unclaimed(s, library: store.library)
-        NavigationStack {
+        let left = YearEndStep.left(store.library, year: year)
+        let out = s.categories.filter { $0.category == .firstLicense || $0.category.group == .never }
+        NavigationStack(path: $path) {
             List {
-                if !open.isEmpty {
-                    Section {
-                        ForEach(open.prefix(showAll ? .max : 4)) { f in
-                            NavigationLink(value: f.target == .homeOffice ? Place.homeOffice : .finder(f.id)) {
-                                TextRow(title: f.title, detail: f.hint, symbol: "plus")
-                            }
-                            .slateRow()
-                        }
-                        if open.count > 4 {
-                            Button(showAll ? "Show fewer" : "Show \(open.count - 4) more") { showAll.toggle() }.foregroundStyle(Theme.blue).slateRow()
-                        }
-                    } header: { Heading("Not claimed yet") }
+                PageHeader(title: "\(String(year)) write-offs") {
+                    if store.years.count > 1 { YearMenu(year: $year) }
                 }
-                Section {
-                    if s.homeOfficeCents > 0 {
-                        NavigationLink(value: Place.homeOffice) { MoneyRow(title: "Home office", detail: "Space at home", cents: s.homeOfficeCents) }.slateRow()
+                .quietRow(top: 8, bottom: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Money.text(s.total)).font(.total).monospacedDigit().foregroundStyle(s.total > 0 ? Theme.blue : Theme.mute)
+                        .lineLimit(1).minimumScaleFactor(0.5).accessibilityLabel("Total \(Money.text(s.total))")
+                    if let saved = TaxGuess.saved(s.total, pay: store.library.payType, rate: store.library.taxRate) {
+                        Text("About \(TaxGuess.text(saved)) less tax. A rough guess.").foregroundStyle(Theme.mute)
                     }
-                    ForEach(s.categories.filter { !$0.category.isExcluded }) { t in
-                        NavigationLink(value: Place.category(t.category)) {
-                            MoneyRow(title: t.category.title, detail: t.entries == 1 ? "1 entry" : "\(t.entries) entries", cents: t.counts, of: t.counts == t.spent ? nil : t.spent)
+                }
+                .quietRow(top: 0, bottom: 8)
+                if store.library.showsYearEnd, year == Day.today.year, Day.today.month == 12, left > 0 {
+                    let days = Day.today.days(to: Day(year, 12, 31))
+                    PanelLine(last: true) { path.append(Place.yearEnd) } content: {
+                        TextRow(title: days == 0 ? "Last day of \(String(year))" : "\(days) \(days == 1 ? "day" : "days") left in \(String(year))",
+                                detail: "\(left) \(left == 1 ? "thing" : "things") to do before December 31", symbol: "checklist")
+                    }
+                    .panel().quietRow(top: 6, bottom: 0)
+                }
+                if !open.isEmpty {
+                    Heading("Not claimed yet").row()
+                    ForEach(open.prefix(showAll ? .max : 4)) { f in
+                        NavigationLink(value: f.target == .homeOffice ? Place.homeOffice : .finder(f.id)) {
+                            TextRow(title: f.title, detail: f.hint, symbol: "plus")
                         }
                         .slateRow()
                     }
-                    if s.total == 0 { Text("Nothing yet. Your first receipt starts the list.").foregroundStyle(Theme.mute).slateRow() }
-                } header: {
-                    HStack(alignment: .firstTextBaseline) {
-                        Heading("Claimed")
-                        Spacer()
-                        Text(Money.text(s.total)).font(.figure(.title2, .bold)).monospacedDigit().foregroundStyle(Theme.blue)
-                            .accessibilityLabel("Total \(Money.text(s.total))")
+                    if open.count > 4 {
+                        Button(showAll ? "Show fewer" : "Show \(open.count - 4) more") { showAll.toggle() }.foregroundStyle(Theme.blue).slateRow()
                     }
                 }
-                Section {
-                    ForEach(BigSaving.list(for: store.library.payType)) { b in
-                        NavigationLink(value: Place.saving(b.id)) { TextRow(title: b.title, detail: b.hint) }.slateRow()
-                    }
-                } header: { Heading("Bigger savings on your return") }
-                Section {
-                    ForEach(s.categories.filter { $0.category == .firstLicense || $0.category.group == .never }) { t in
-                        NavigationLink(value: Place.category(t.category)) { MoneyRow(title: t.category.title, detail: "Not in your total", cents: t.spent) }.slateRow()
-                    }
-                    NavigationLink("What never counts", value: Place.never).slateRow()
-                } header: { Heading("Left out") }
-            }
-            .slateList()
-            .navigationTitle("\(String(year)) write-offs")
-            .toolbar {
-                if store.years.count > 1 {
-                    ToolbarItem(placement: .topBarTrailing) { YearMenu(year: $year) }
+                NavigationLink(value: Place.bank) {
+                    TextRow(title: "Check a bank statement", detail: "Find purchases you never logged", symbol: "doc.text.magnifyingglass")
                 }
+                .slateRow()
+                Heading("Claimed").row()
+                if s.homeOfficeCents > 0 {
+                    NavigationLink(value: Place.homeOffice) { MoneyRow(title: "Home office", detail: "Space at home", cents: s.homeOfficeCents) }.slateRow()
+                }
+                ForEach(s.categories.filter { !$0.category.isExcluded }) { t in
+                    NavigationLink(value: Place.category(t.category)) {
+                        MoneyRow(title: t.category.title, detail: t.entries == 1 ? "1 entry" : "\(t.entries) entries", cents: t.counts, of: t.counts == t.spent ? nil : t.spent)
+                    }
+                    .slateRow()
+                }
+                if s.total == 0 { Text("Nothing yet. Your first receipt starts the list.").foregroundStyle(Theme.mute).slateRow() }
+                Heading("Bigger savings on your return").row()
+                ForEach(BigSaving.list(for: store.library.payType)) { b in
+                    NavigationLink(value: Place.saving(b.id)) { TextRow(title: b.title, detail: b.hint) }.slateRow()
+                }
+                Heading("Left out").row()
+                ForEach(out) { t in
+                    NavigationLink(value: Place.category(t.category)) { MoneyRow(title: t.category.title, detail: "Not in your total", cents: t.spent) }.slateRow()
+                }
+                NavigationLink(value: Place.never) { Text("What never counts").foregroundStyle(Theme.ink) }.slateRow()
             }
+            .rootPage("Write-offs")
             .navigationDestination(for: Place.self) { p in
                 switch p {
                 case .finder(let id): if let f = Finder.all.first(where: { $0.id == id }) { FinderDetail(finder: f, year: year) }
@@ -71,6 +81,8 @@ struct ClaimsView: View {
                 case .saving(let id): if let b = BigSaving.all.first(where: { $0.id == id }) { SavingDetail(saving: b, year: year) }
                 case .homeOffice: HomeOfficeView(year: year)
                 case .never: NeverCounts()
+                case .yearEnd: YearEndView(year: year)
+                case .bank: BankCheckView()
                 }
             }
             .navigationDestination(for: Entry.self) { ReviewView(id: $0.id, style: .later) }
@@ -82,9 +94,12 @@ struct YearMenu: View {
     @Environment(Store.self) private var store
     @Binding var year: Int
     var body: some View {
-        Menu(String(year)) {
+        Menu {
             Picker("Year", selection: $year) { ForEach(store.years, id: \.self) { Text(String($0)).tag($0) } }
+        } label: {
+            Image(systemName: "calendar").font(.system(size: 19)).foregroundStyle(Theme.mute).frame(width: 44, height: 44)
         }
+        .accessibilityLabel("Year, \(String(year))")
     }
 }
 
@@ -93,13 +108,14 @@ struct TextRow: View {
     let detail: String
     var symbol: String?
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            if let symbol { Image(systemName: symbol).foregroundStyle(Theme.blue).accessibilityHidden(true) }
+        HStack(spacing: 14) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(Theme.blue).frame(width: 24).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Theme.ink)
-                Text(detail).font(.footnote).foregroundStyle(Theme.mute)
+                Text(detail).font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }
@@ -158,8 +174,8 @@ private struct CategoryEntries: View {
                 NavigationLink(value: e) {
                     let counts = s.counts(e)
                     MoneyRow(title: e.title, detail: [e.day.spoken, e.person].filter { !$0.isEmpty }.joined(separator: ", "),
-                             cents: category.isExcluded ? e.amountCents : counts,
-                             of: category.isExcluded || counts == e.amountCents ? nil : e.amountCents)
+                             cents: category.isExcluded ? e.paid : counts,
+                             of: category.isExcluded || counts == e.paid ? nil : e.paid)
                 }
                 .slateRow()
                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e.id) } }
@@ -191,7 +207,7 @@ struct SavingDetail: View {
                 rule("Federal", saving.federal)
                 rule("Alabama", saving.alabama)
                 Text("This isn’t a work expense, so it stays out of your write-off total. Stub keeps the amount and the paper for your return.")
-                    .font(.footnote).foregroundStyle(Theme.mute)
+                    .font(.figure(.footnote, .regular)).foregroundStyle(Theme.mute)
             }
             .listRowSeparator(.hidden).slateRow()
             Button("Add an amount", systemImage: "plus") { adding = true }.foregroundStyle(Theme.blue).frame(minHeight: 44).slateRow()
@@ -207,7 +223,7 @@ struct SavingDetail: View {
 
     private func rule(_ who: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(who).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.mute)
+            Text(who).font(.figure(.subheadline, .semibold)).foregroundStyle(Theme.mute)
             Text(text).foregroundStyle(Theme.ink)
         }
     }

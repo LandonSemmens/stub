@@ -9,6 +9,7 @@ final class Camera {
 
     private(set) var access: Access = .unknown
     private(set) var hasLight = false
+    private(set) var progress = 0.0
     var light = false { didSet { worker.setLight(light) } }
     @ObservationIgnored let worker = CameraWorker()
 
@@ -24,11 +25,16 @@ final class Camera {
         guard access == .allowed else { return }
         guard await worker.start() else { access = .missing; return }
         hasLight = worker.hasLight
+        worker.onProgress = { [weak self] p in
+            guard let self, self.progress != p else { return }
+            self.progress = p
+        }
         #endif
     }
 
     func stop() {
         light = false
+        progress = 0
         worker.stop()
     }
 }
@@ -38,6 +44,13 @@ final class CameraWorker: NSObject, @unchecked Sendable {
     let session = AVCaptureSession()
     /// Corners of a receipt in view, 0 to 1 from the top left of the upright picture. Called on the main thread.
     var onCorners: (([CGPoint]?) -> Void)?
+    /// Called on the main thread once a receipt has held still for about a second. Fires again only after the paper leaves the view.
+    var onSteady: (() -> Void)?
+    /// How close it is to firing, 0 to 1.
+    var onProgress: ((Double) -> Void)?
+    static let autoKey = "auto.shutter"
+    private var last: [CGPoint] = []
+    private var still = 0, empty = 0, armed = true
     private(set) var hasLight = false
 
     private let queue = DispatchQueue(label: "stub.camera")
@@ -135,7 +148,32 @@ extension CameraWorker: AVCaptureVideoDataOutputSampleBufferDelegate {
         if let r = request.results?.first, r.confidence > 0.7, r.boundingBox.width * r.boundingBox.height > 0.08 {
             corners = [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map { CGPoint(x: $0.x, y: 1 - $0.y) }
         }
-        DispatchQueue.main.async { [self] in onCorners?(corners) }
+        let steady = isSteady(corners)
+        let progress = armed ? min(1, Double(still) / 6) : 0
+        DispatchQueue.main.async { [self] in
+            guard session.isRunning else { return }
+            onCorners?(corners)
+            onProgress?(progress)
+            if steady { onSteady?() }
+        }
+    }
+
+    private func isSteady(_ corners: [CGPoint]?) -> Bool {
+        guard UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true else { still = 0; return false }
+        guard let corners else {
+            empty += 1
+            still = 0
+            if empty >= 4 { armed = true }
+            return false
+        }
+        empty = 0
+        let moved = last.count == 4 ? zip(corners, last).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? 1 : 1
+        last = corners
+        still = moved < 0.012 ? still + 1 : 0
+        guard armed, still >= 6 else { return false }
+        armed = false
+        still = 0
+        return true
     }
 }
 

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Adds a receipt to an entry that already exists: camera, Photos or a file.
 struct AddReceipt: View {
     let title: String
+    var symbol = "camera"
     let done: (Scan) -> Void
     @Environment(Store.self) private var store
     @State private var shooting = false
@@ -19,7 +20,7 @@ struct AddReceipt: View {
             Button("Photos", systemImage: "photo") { choosingPhoto = true }
             Button("Files", systemImage: "folder") { choosingFile = true }
         } label: {
-            Label(title, systemImage: "camera").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         }
         .photosPicker(isPresented: $choosingPhoto, selection: $picked, matching: .images)
         .onChange(of: picked) { _, item in

@@ -22,10 +22,13 @@ struct StubApp: App {
         }
     }
 
-    /// Large titles in Public Sans.
+    /// Titles in Public Sans.
     private static func styleBars() {
         let ink = UIColor(Theme.ink)
-        if let f = UIFont(name: "PublicSans-Bold", size: 32) {
+        if let f = UIFont(name: "PublicSans-SemiBold", size: 17) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: f, maximumPointSize: 24), .foregroundColor: ink]
+        }
+        if let f = UIFont(name: "PublicSans-Bold", size: 30) {
             UINavigationBar.appearance().largeTitleTextAttributes = [
                 .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: f, maximumPointSize: 44), .foregroundColor: ink]
         }
@@ -38,6 +41,7 @@ struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(\.scenePhase) private var phase
     @AppStorage("setup.done") private var setupDone = false
+    @State private var keyboardUp = false
     @State private var screen: Screen = UserDefaults.standard.object(forKey: "open.camera") as? Bool ?? true ? .capture : .log
 
     var body: some View {
@@ -60,12 +64,18 @@ struct RootView: View {
     }
 
     private var tabs: some View {
-        TabView(selection: $screen) {
-            Tab("Capture", systemImage: "camera", value: Screen.capture) { CaptureView(active: screen == .capture) }
-            Tab("Log", systemImage: "list.bullet.rectangle.portrait", value: Screen.log) { LogView() }
-            Tab("Write-offs", systemImage: "checklist", value: Screen.claims) { ClaimsView() }
-            Tab("Tax time", systemImage: "folder", value: Screen.taxTime) { TaxTimeView() }
+        VStack(spacing: 0) {
+            TabView(selection: $screen) {
+                Tab(value: Screen.capture) { CaptureView(active: screen == .capture).toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: Screen.log) { LogView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: Screen.claims) { ClaimsView().toolbarVisibility(.hidden, for: .tabBar) }
+                Tab(value: Screen.taxTime) { TaxTimeView().toolbarVisibility(.hidden, for: .tabBar) }
+            }
+            if !keyboardUp { TabBar(screen: $screen) }
         }
+        .background(Theme.ground)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         #if DEBUG
         .onAppear { if let s = Samples.tab { screen = s } }
         #endif
@@ -88,19 +98,19 @@ private struct Messages: ViewModifier {
     @Environment(Store.self) private var store
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
+        content.font(.base).tint(Theme.blue).overlay(alignment: .bottom) {
             if let t = store.toast {
                 HStack(spacing: 16) {
-                    Text(t.text).font(.subheadline).foregroundStyle(Theme.ink)
+                    Text(t.text).font(.figure(.subheadline, .regular)).foregroundStyle(Theme.ink)
                     if let undo = t.undo {
                         Button("Undo") { undo(); store.toast = nil }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
+                            .font(.figure(.subheadline, .semibold)).foregroundStyle(Theme.blue)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                 }
                 .padding(.horizontal, 18).padding(.vertical, t.undo == nil ? 14 : 4)
                 .background(Theme.raised, in: .rect(cornerRadius: 16))
-                .padding(.horizontal, 20).padding(.bottom, 64)
+                .padding(.horizontal, 20).padding(.bottom, 76)
                 .transition(.opacity)
                 .task(id: t.id) {
                     AccessibilityNotification.Announcement(t.text).post()
