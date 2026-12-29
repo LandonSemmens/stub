@@ -31,7 +31,7 @@ jobs:
             screens: setup capture review type log claims taxtime
           - set: more
             size: large
-            screens: category saving entry unsorted home settings
+            screens: category entry unsorted settings scan pdf pdf2
           - set: big
             size: accessibility-large
             screens: review log type taxtime entry
